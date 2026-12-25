@@ -22,3 +22,24 @@ visible. Aucun cas à n = 400 sur 300 graines.
 
 **À trancher au début de M1.** Le signal par patient : la contribution à la vraisemblance
 partielle est nulle pour tout patient censuré (voir CLAUDE.md).
+
+## 2026-12-25 : M1, attaque par seuil
+
+**Décision.** Signal principal V (vraisemblance complète, risque de base lissé), P en
+comparaison, B (dates enregistrées) mesuré à part. Détails dans `docs/method.md`.
+
+**Ce qui ressort, sur données synthétiques.**
+- B retrouve tous les membres, sans surapprentissage. C'est la fuite la plus grave, et sans
+  doute la moins chère à corriger.
+- V expose une minorité de décédés, de façon répétée, et presque aucun censuré.
+- Avec 100 gènes et 60 % de censure, P passe sous le hasard à faible FPR. Hypothèse non
+  vérifiée : le surapprentissage resserre les scores des membres, donc les extrêmes sont
+  des non-membres.
+
+**Choix fixé d'avance.** 5 intervalles de lissage, sans réglage après coup. Sensibilité à
+étudier.
+
+**À lire avant toute annonce de nouveauté.** Les travaux listés dans CLAUDE.md.
+
+**Pour M2.** LiRA calibrera le seuil patient par patient. Vérifier aussi si scikit-survival
+et les autres bibliothèques stockent les dates exactes.

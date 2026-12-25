@@ -62,13 +62,13 @@ Related work to read and cite before any novelty claim:
 - **Traps 3 and 4 interact.** The contribution is
   `d_i * (eta_i - log(sum_{j in R(t_i)} exp(eta_j)))`, so it is exactly 0 for every
   censored patient (`d_i = 0`), member or not. It cannot be the only signal.
-  Candidate for M1: the full log-likelihood with the Breslow baseline,
-  `d_i * (log h0(t_i) + eta_i) - H0(t_i) * exp(eta_i)`, defined for everyone.
+  Settled in M1: the main signal is V, the full log-likelihood with a smoothed baseline,
+  `d_i * (log h0(t_i) + eta_i) - H0(t_i) * exp(eta_i)`. P (partial) is a comparison only.
 - **The risk set R(t) comes from the training data**, which an attacker lacks. State
   the threat model and the reference population used for each signal.
 - **A stored baseline hazard can leak by itself.** In lifelines 0.30.3, the index of
   `baseline_hazard_` is the exact set of training times, and its non-zero jumps are
-  the exact event times (checked on 3 seeds). Audit it as its own channel in M1.
+  the exact event times. This is signal B, always reported apart from V.
 - **TPR at 0.1% FPR needs enough non-members.** FLamby's TCGA-BRCA table has 1,096
   patients, 151 of them with an event. With 500 non-members, the smallest non-zero
   FPR is 0.2%. Always print the number of non-members, and print "not resolvable"
@@ -109,7 +109,7 @@ Related work to read and cite before any novelty claim:
 - **M5** federated extension
 
 Do not start a milestone until the previous one is verified. M0 is done.
-Current: **M1, in progress** (`docs/plan-m1.md`).
+Current: **M1, code complete**, to be merged through a pull request (`docs/plan-m1.md`).
 
 ## Definition of done: run at the end of every task
 
@@ -122,5 +122,8 @@ A task is finished only when all three hold, with the command output shown:
 3. **No patient data.** No data file is tracked, no TCGA barcode
    (`TCGA-XX-XXXX`) appears in any tracked file or in Git history, and `data/` and
    `reports/` are ignored.
+
+Figures go in `docs/figures/` and are saved with `survprivacy.figures.save_with_sources`,
+which lets the check reject a figure older than its results.
 
 `scripts/verify.sh` runs the three checks. If one fails or was skipped, say so.

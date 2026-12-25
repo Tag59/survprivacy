@@ -27,7 +27,11 @@ pending
 <!-- /results -->
 ```
 
-and run `python scripts/repo_checks.py --update-tables`. Never type a metric by hand.
+and run `python scripts/repo_checks.py --update-tables`. Never type a metric by hand. A pattern after the file name keeps
+only some metrics, for example `<!-- results:m1_threshold_g100_c86 tpr_at_1pct_* -->`.
+
+Save figures to `docs/figures/` with `survprivacy.figures.save_with_sources`. It records
+which result files they came from, and the check fails if those files change.
 
 **No mean AUC as a headline.** Attacks are reported as TPR at 0.1% and 1% FPR, together
 with the number of non-members, which limits the lowest FPR that can be measured.
