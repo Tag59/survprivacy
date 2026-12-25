@@ -3,7 +3,7 @@ import pytest
 
 from survprivacy.data.synthetic import COEFFICIENTS, generate_cohort
 from survprivacy.metrics import concordance
-from survprivacy.models import CoxPH, SurvivalModel
+from survprivacy.models import BaselineHazard, CoxPH, SurvivalModel
 
 
 @pytest.mark.parametrize("seed", [4, 23, 58])
@@ -78,3 +78,39 @@ def test_category_absent_from_training_gets_a_zero_coefficient(seed):
     as_rare = model.predict_risk(cohort.covariates)
     as_reference = model.predict_risk(cohort.covariates.assign(subtype_rare=0.0))
     assert np.array_equal(as_rare, as_reference)
+
+
+@pytest.mark.parametrize("seed", [4, 23, 58])
+def test_baseline_hazard_satisfies_the_breslow_identity(seed):
+    # Expected deaths, summed over the training set, equal observed deaths.
+    cohort = generate_cohort(n=300, seed=seed, whole_days=True)
+    model = CoxPH().fit(cohort)
+    expected = model.baseline.cumulative(cohort.time) * np.exp(
+        model.predict_risk(cohort.covariates)
+    )
+    assert expected.sum() == pytest.approx(cohort.event.sum(), rel=1e-6)
+
+
+def test_cumulative_baseline_is_a_step_function():
+    baseline = BaselineHazard(times=[2.0, 5.0, 7.0], jumps=[0.1, 0.0, 0.3])
+    at = [0.0, 1.9, 2.0, 6.0, 7.0, 99.0]
+    assert baseline.cumulative(at) == pytest.approx([0, 0, 0.1, 0.1, 0.4, 0.4])
+
+
+def test_smoothed_baseline_keeps_the_value_at_each_knot_and_is_linear_between():
+    baseline = BaselineHazard(times=[2.0, 5.0, 7.0], jumps=[0.1, 0.0, 0.3])
+    smooth = baseline.smooth(knots=[0.0, 4.0, 8.0])
+    assert smooth.cumulative([0, 2, 4, 6, 8]) == pytest.approx([0, 0.05, 0.1, 0.25, 0.4])
+    assert smooth.hazard([1, 5]) == pytest.approx([0.025, 0.075])
+
+
+def test_smoothed_baseline_does_not_depend_on_dates_within_an_interval():
+    first = BaselineHazard(times=[2.0, 7.0], jumps=[0.1, 0.3]).smooth([0.0, 4.0, 8.0])
+    second = BaselineHazard(times=[3.0, 6.0], jumps=[0.1, 0.3]).smooth([0.0, 4.0, 8.0])
+    at = np.linspace(0, 8, 33)
+    assert np.allclose(first.cumulative(at), second.cumulative(at))
+
+
+def test_smoothed_hazard_is_positive_in_an_interval_without_deaths():
+    smooth = BaselineHazard(times=[1.0], jumps=[0.2]).smooth([0.0, 2.0, 4.0])
+    assert smooth.hazard([3.0])[0] > 0

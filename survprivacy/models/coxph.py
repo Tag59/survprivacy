@@ -7,6 +7,7 @@ import pandas as pd
 from lifelines import CoxPHFitter
 
 from survprivacy.data.cohort import Cohort
+from survprivacy.models.baseline import BaselineHazard
 
 _TIME, _EVENT = "__time__", "__event__"
 
@@ -40,6 +41,16 @@ class CoxPH:
     def standard_errors(self) -> pd.Series:
         """Standard errors; NaN for covariates that were constant in training."""
         return self._fitted().standard_errors_.reindex(self._covariates)
+
+    @property
+    def baseline(self) -> BaselineHazard:
+        """Baseline hazard exactly as lifelines stores it, for a risk score of 0.
+
+        Its times are every distinct follow-up time of the training set, with a zero
+        jump where nobody died.
+        """
+        stored = self._fitted().baseline_hazard_.iloc[:, 0]
+        return BaselineHazard(stored.index.to_numpy(), stored.to_numpy())
 
     def predict_risk(self, covariates: pd.DataFrame) -> np.ndarray:
         """Return the log partial hazard, centred on the training mean."""

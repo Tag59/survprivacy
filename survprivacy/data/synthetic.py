@@ -25,6 +25,7 @@ _SUBTYPES, _SUBTYPE_SHARES = ["A", "B", RARE_SUBTYPE], [0.65, 0.30, 0.05]
 _STAGES, _STAGE_SHARES = ["I", "II", "III", "IV"], [0.2, 0.5, 0.25, 0.05]
 _WEIBULL_SHAPE, _WEIBULL_SCALE_MONTHS = 1.3, 120.0
 _GENE_CORRELATION = 0.4
+_DAYS_PER_MONTH = 30.4375
 
 
 def generate_cohort(
@@ -32,6 +33,7 @@ def generate_cohort(
     *,
     n_genes: int = 10,
     censoring: float = 0.6,
+    whole_days: bool = False,
     seed: int | np.random.SeedSequence,
 ) -> Cohort:
     """Draw ``n`` patients, a fraction ``censoring`` of whom are censored.
@@ -39,6 +41,9 @@ def generate_cohort(
     Only the first three genes affect survival. Censoring times are uniform and
     independent of the covariates; their range is set on the drawn sample so that the
     realised censoring fraction matches the request.
+
+    Times are in months, or rounded up to whole days with ``whole_days``, as in clinical
+    records: several patients can then share a date.
     """
     if not 0 < censoring < 1:
         raise ValueError("censoring must be strictly between 0 and 1")
@@ -73,9 +78,13 @@ def generate_cohort(
     limit = np.quantile(death / u, 1 - censoring)
     censored_at = limit * u
 
+    time = np.minimum(death, censored_at)
+    if whole_days:
+        time = np.ceil(time * _DAYS_PER_MONTH)
+
     return Cohort(
         covariates=covariates,
-        time=np.minimum(death, censored_at),
+        time=time,
         event=death <= censored_at,
         patient_id=np.array([f"SYN-{i:05d}" for i in range(n)]),
         groups=pd.DataFrame(

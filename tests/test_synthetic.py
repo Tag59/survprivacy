@@ -50,3 +50,12 @@ def test_genes_are_correlated(seed):
 def test_impossible_censoring_is_rejected():
     with pytest.raises(ValueError, match="censoring"):
         generate_cohort(censoring=1.0, seed=1)
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_whole_days_only_changes_the_time_unit(seed):
+    months = generate_cohort(seed=seed)
+    days = generate_cohort(seed=seed, whole_days=True)
+    assert np.array_equal(days.time, np.ceil(months.time * 30.4375))
+    assert np.array_equal(days.event, months.event)
+    assert days.covariates.equals(months.covariates)
