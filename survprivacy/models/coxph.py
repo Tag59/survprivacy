@@ -43,6 +43,11 @@ class CoxPH:
         return self._fitted().standard_errors_.reindex(self._covariates)
 
     @property
+    def log_likelihood(self) -> float:
+        """Log partial likelihood of the training set at the fitted coefficients."""
+        return float(self._fitted().log_likelihood_)
+
+    @property
     def baseline(self) -> BaselineHazard:
         """Baseline hazard exactly as lifelines stores it, for a risk score of 0.
 
