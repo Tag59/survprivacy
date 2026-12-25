@@ -65,3 +65,16 @@ def test_concordance_matches_its_definition(seed):
         pairs += later.sum()
         agree += (risk[later] < risk[i]).sum()
     assert concordance(cohort, risk) == pytest.approx(agree / pairs)
+
+
+@pytest.mark.parametrize("seed", [4, 23, 58])
+def test_category_absent_from_training_gets_a_zero_coefficient(seed):
+    cohort = generate_cohort(n=300, seed=seed)
+    rare = cohort.covariates["subtype_rare"] == 1
+    model = CoxPH().fit(cohort.subset(cohort.patient_id[~rare]))
+    assert model.coefficients["subtype_rare"] == 0
+    assert list(model.coefficients.index) == list(cohort.covariates.columns)
+
+    as_rare = model.predict_risk(cohort.covariates)
+    as_reference = model.predict_risk(cohort.covariates.assign(subtype_rare=0.0))
+    assert np.array_equal(as_rare, as_reference)

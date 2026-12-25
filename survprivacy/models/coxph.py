@@ -15,34 +15,39 @@ class CoxPH:
     """Cox model with an L2 penalty.
 
     The small default penalty keeps the fit stable when a rare category has no death in
-    the training set.
+    the training set. A covariate that is constant in the training set (typically a rare
+    category nobody has) carries no information and gets a coefficient of exactly 0.
     """
 
     def __init__(self, penalizer: float = 0.01) -> None:
         self.penalizer = penalizer
         self._fitter: CoxPHFitter | None = None
+        self._covariates: list[str] = []
 
     def fit(self, cohort: Cohort) -> Self:
-        table = cohort.covariates.assign(**{_TIME: cohort.time, _EVENT: cohort.event})
-        self._fitter = CoxPHFitter(penalizer=self.penalizer, l1_ratio=0.0)
-        self._fitter.fit(table, duration_col=_TIME, event_col=_EVENT)
+        informative = cohort.covariates.loc[:, cohort.covariates.nunique() > 1]
+        table = informative.assign(**{_TIME: cohort.time, _EVENT: cohort.event})
+        fitter = CoxPHFitter(penalizer=self.penalizer, l1_ratio=0.0)
+        fitter.fit(table, duration_col=_TIME, event_col=_EVENT)
+        self._fitter, self._covariates = fitter, list(cohort.covariates.columns)
         return self
 
     @property
     def coefficients(self) -> pd.Series:
-        return self._fitted().params_
+        return self._fitted().params_.reindex(self._covariates, fill_value=0.0)
 
     @property
     def standard_errors(self) -> pd.Series:
-        return self._fitted().standard_errors_
+        """Standard errors; NaN for covariates that were constant in training."""
+        return self._fitted().standard_errors_.reindex(self._covariates)
 
     def predict_risk(self, covariates: pd.DataFrame) -> np.ndarray:
         """Return the log partial hazard, centred on the training mean."""
         fitter = self._fitted()
-        expected = list(fitter.params_.index)
-        if missing := sorted(set(expected) - set(covariates.columns)):
+        if missing := sorted(set(self._covariates) - set(covariates.columns)):
             raise ValueError(f"missing covariates: {missing}")
-        return fitter.predict_log_partial_hazard(covariates[expected]).to_numpy()
+        used = covariates[list(fitter.params_.index)]
+        return fitter.predict_log_partial_hazard(used).to_numpy()
 
     def _fitted(self) -> CoxPHFitter:
         if self._fitter is None:
