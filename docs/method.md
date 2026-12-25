@@ -77,7 +77,9 @@ length of follow-up and the precision of the dates. Only lifelines has been exam
 ### Per-patient outputs
 
 `score_patients` audits **one given model**. `exposure` is the share of non-members with the
-same status whose V signal is at least as high. Near 0, the patient stands out.
+same status whose V signal is at least as high. Near 0, the patient stands out. A low value
+is not proof of exposure: without any leak, exposure is spread evenly between 0 and 1, so
+one patient in a hundred falls below 0.01 by chance.
 
 `repeated_audit` trains many models on random halves of a cohort and returns how often each
 patient is flagged when they were in the training half, and when they were not. Someone

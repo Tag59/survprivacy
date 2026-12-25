@@ -97,7 +97,9 @@ print(scores.sort_values("exposure").head())
 ```
 
 `exposure` is the share of comparable non-members who look at least as much like training
-patients. The closer to 0, the more the patient stands out.
+patients. The closer to 0, the more the patient stands out. Read it as a ranking: among 200
+patients, a few low values are expected by chance alone, especially for censored patients.
+Use `survprivacy.attacks.stability.repeated_audit` to see who is flagged consistently.
 
 ## Reference model
 
