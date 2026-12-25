@@ -26,8 +26,8 @@ On synthetic cohorts, with three membership signals ([method](docs/method.md)):
   the training set matches; others match only when they share a date by chance.
 - **Deceased patients leak, censored patients barely do**, once those dates are smoothed
   away and if the model overfits.
-- **The usual Cox signal is blind to censored patients.** Their contribution to the partial
-  likelihood is always zero, so auditing with it alone would miss them entirely.
+- **The Cox partial likelihood is blind to censored patients.** Their contribution to
+  it is always zero, so auditing with it alone would miss them entirely.
 
 ![True positive rate against false positive rate for each signal](docs/figures/m1_threshold.png)
 
