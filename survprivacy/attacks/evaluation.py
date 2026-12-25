@@ -16,6 +16,18 @@ class OperatingPoint:
     n_nonmembers: int
 
 
+def threshold_at_fpr(nonmembers: ArrayLike, fpr: float) -> float | None:
+    """Return the threshold that scores must exceed, or None below 1 / fpr scores."""
+    nonmembers = np.asarray(nonmembers)
+    # The epsilon absorbs products such as 0.29 * 100 = 28.999999999999996.
+    allowed = int(np.floor(fpr * len(nonmembers) + 1e-9))
+    if allowed < 1:
+        return None
+    if allowed >= len(nonmembers):
+        return -np.inf
+    return float(np.sort(nonmembers)[::-1][allowed])
+
+
 def tpr_at_fpr(members: ArrayLike, nonmembers: ArrayLike, fpr: float) -> OperatingPoint:
     """Flag scores above a threshold set on non-members, and count flagged members.
 
@@ -24,12 +36,10 @@ def tpr_at_fpr(members: ArrayLike, nonmembers: ArrayLike, fpr: float) -> Operati
     rather than a number that looks measured.
     """
     members, nonmembers = np.asarray(members), np.asarray(nonmembers)
-    # The epsilon absorbs products such as 0.29 * 100 = 28.999999999999996.
-    allowed = int(np.floor(fpr * len(nonmembers) + 1e-9))
+    threshold = threshold_at_fpr(nonmembers, fpr)
     sizes = {"n_members": len(members), "n_nonmembers": len(nonmembers)}
-    if allowed < 1 or len(members) == 0:
+    if threshold is None or len(members) == 0:
         return OperatingPoint(tpr=None, fpr=0.0, **sizes)
-    threshold = np.sort(nonmembers)[::-1][allowed]
     return OperatingPoint(
         tpr=float((members > threshold).mean()),
         fpr=float((nonmembers > threshold).mean()),

@@ -30,3 +30,7 @@ def test_no_member_is_not_resolvable():
 
 def test_constant_signal_flags_nobody():
     assert tpr_at_fpr(np.zeros(50), np.zeros(1000), 0.01).tpr == 0
+
+
+def test_allowing_every_false_positive_flags_everyone():
+    assert tpr_at_fpr(np.zeros(5), np.ones(10), 1.0).tpr == 1
