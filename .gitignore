@@ -1,0 +1,12 @@
+# Patient data and per-patient reports never enter the repository.
+# Anchored to the root so that the survprivacy/data/ package stays tracked.
+/data/
+/reports/
+
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
