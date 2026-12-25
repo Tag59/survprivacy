@@ -6,14 +6,23 @@ A result is a JSON-ready dict. Standard deviations are sample standard deviation
 
 import math
 import statistics
+from fnmatch import fnmatch
 
 MIN_SEEDS = 5
 
 
 def build_result(
-    name: str, seeds: list[int], values: dict[str, list[float]], config: dict
+    name: str,
+    seeds: list[int],
+    values: dict[str, list[float]],
+    config: dict,
+    **details: object,
 ) -> dict:
-    """Summarise per-seed metric values, refusing anything that is not publishable."""
+    """Summarise per-seed metric values, refusing anything that is not publishable.
+
+    Optional ``details``: ``not_resolvable`` lists metrics the sample cannot support,
+    ``counts`` and ``curves`` hold one entry per seed under each name.
+    """
     if len(set(seeds)) < MIN_SEEDS:
         raise ValueError(f"a result needs at least {MIN_SEEDS} distinct seeds")
     result = {
@@ -28,6 +37,7 @@ def build_result(
             }
             for metric, per_seed in values.items()
         },
+        **details,
     }
     if problems := validate_result(result):
         raise ValueError("; ".join(problems))
@@ -46,6 +56,10 @@ def validate_result(result: object) -> list[str]:
         problems.append(f"needs at least {MIN_SEEDS} distinct seeds, got {seeds}")
     for name, metric in metrics.items():
         problems += [f"{name}: {p}" for p in _metric_problems(metric, len(seeds))]
+    for field in ("counts", "curves"):
+        for name, per_seed in result.get(field, {}).items():
+            if len(per_seed) != len(seeds):
+                problems.append(f"{field} {name}: needs one entry per seed")
     return problems
 
 
@@ -67,10 +81,18 @@ def _metric_problems(metric: object, n_seeds: int) -> list[str]:
     ]
 
 
-def render_table(result: dict) -> str:
-    """Render a result as the Markdown table used in the documentation."""
-    rows = [
-        f"| `{name}` | {m['mean']:.3f} ± {m['std']:.3f} | {len(result['seeds'])} |"
-        for name, m in result["metrics"].items()
+def render_table(result: dict, pattern: str = "*") -> str:
+    """Render the metrics matching ``pattern`` as a Markdown table."""
+    shown = {
+        name: f"{metric['mean']:.3f} ± {metric['std']:.3f}"
+        for name, metric in result["metrics"].items()
+    } | dict.fromkeys(result.get("not_resolvable", []), "not resolvable")
+    lines = ["| Metric | Mean ± SD | Seeds |", "|---|---|---|"] + [
+        f"| `{name}` | {value} | {len(result['seeds'])} |"
+        for name, value in shown.items()
+        if fnmatch(name, pattern)
     ]
-    return "\n".join(["| Metric | Mean ± SD | Seeds |", "|---|---|---|", *rows])
+    if counts := result.get("counts"):
+        ranges = [f"{name} {min(n)}–{max(n)}" for name, n in counts.items()]
+        lines += ["", f"Range over seeds: {', '.join(ranges)}."]
+    return "\n".join(lines)

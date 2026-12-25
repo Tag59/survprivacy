@@ -5,8 +5,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import pytest
 
+from survprivacy.figures import save_with_sources
 from survprivacy.results import build_result, render_table
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
@@ -135,4 +137,44 @@ def test_update_readme_rewrites_the_table(repo):
     readme.write_text("<!-- results:demo -->\nold\n<!-- /results -->\n")
     repo_checks.update_tables(repo)
     assert "old" not in readme.read_text()
+    assert repo_checks.check_published_numbers(repo) == []
+
+
+def save_figure(repo, name="fig.png"):
+    figure, _ = plt.subplots(figsize=(1, 1))
+    path = repo / "docs" / "figures" / name
+    save_with_sources(figure, path, [repo / "results" / "demo.json"])
+    plt.close(figure)
+    return path
+
+
+def test_figure_drawn_from_current_results_passes(repo):
+    write_result(repo)
+    save_figure(repo)
+    assert repo_checks.check_published_numbers(repo) == []
+
+
+def test_figure_older_than_its_results_is_reported(repo):
+    write_result(repo)
+    save_figure(repo)
+    write_result(repo, config={"changed": True})
+    assert any("fig.png" in p for p in repo_checks.check_published_numbers(repo))
+
+
+def test_figure_without_declared_results_is_reported(repo):
+    path = repo / "docs" / "figures" / "fig.png"
+    path.parent.mkdir(parents=True)
+    figure, _ = plt.subplots(figsize=(1, 1))
+    figure.savefig(path)
+    plt.close(figure)
+    assert any("fig.png" in p for p in repo_checks.check_published_numbers(repo))
+
+
+def test_readme_table_can_select_metrics(repo):
+    write_result(repo)
+    readme = repo / "README.md"
+    readme.write_text("<!-- results:demo c_* -->\nold\n<!-- /results -->\n")
+    repo_checks.update_tables(repo)
+    assert "c_index" in readme.read_text()
+    assert "<!-- results:demo c_* -->" in readme.read_text()
     assert repo_checks.check_published_numbers(repo) == []

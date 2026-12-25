@@ -59,3 +59,27 @@ def test_table_shows_mean_std_and_seed_count():
     table = render_table(make_result())
     assert "0.640 ± 0.032" in table
     assert "| 5 |" in table
+
+
+def test_table_can_be_restricted_to_some_metrics():
+    result = build_result("demo", SEEDS, {"a_x": VALUES, "b_x": VALUES}, config={})
+    table = render_table(result, "a_*")
+    assert "a_x" in table
+    assert "b_x" not in table
+
+
+def test_table_shows_what_could_not_be_resolved_and_the_sample_sizes():
+    result = build_result(
+        "demo", SEEDS, {"a": VALUES}, config={},
+        not_resolvable=["tpr_at_0.1pct_deceased"],
+        counts={"nonmembers_deceased": [840, 850, 860, 870, 880]},
+    )  # fmt: skip
+    table = render_table(result)
+    assert "| `tpr_at_0.1pct_deceased` | not resolvable | 5 |" in table
+    assert "nonmembers_deceased 840–880" in table
+
+
+@pytest.mark.parametrize("field", ["counts", "curves"])
+def test_per_seed_details_must_cover_every_seed(field):
+    result = make_result() | {field: {"x": [1, 2]}}
+    assert any(field in problem for problem in validate_result(result))
