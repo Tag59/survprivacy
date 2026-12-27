@@ -15,7 +15,6 @@ from functools import partial
 from pathlib import Path
 
 import numpy as np
-from matplotlib.figure import Figure
 
 from survprivacy.attacks.evaluation import tpr_at_fpr
 from survprivacy.attacks.signals import compute_signals
@@ -29,7 +28,13 @@ from survprivacy.experiments.common import (
     draw_cohorts,
     run_seeds,
 )
-from survprivacy.figures import save_with_sources
+from survprivacy.experiments.plots import (
+    AQUA,
+    BLUE,
+    MUTED,
+    ORANGE,
+    draw_roc_panels,
+)
 from survprivacy.metrics import concordance
 from survprivacy.models import CoxPH
 from survprivacy.results import MIN_SEEDS
@@ -131,70 +136,47 @@ def run_stability(
     return run_seeds(one_seed, f"m1_stability_{setting.slug}", seeds, config, jobs)
 
 
-_INK, _MUTED, _GRID = "#191919", "#666666", "#e6e6e6"
-_LINES = {
-    "likelihood": ("V: full likelihood", "#257de0"),
-    "partial": ("P: partial likelihood", "#f47230"),
+LINES = {
+    "likelihood": ("V: full likelihood", BLUE),
+    "partial": ("P: partial likelihood", ORANGE),
 }
-_MATCH = ("B: stored dates", "#00b894")
-_FLOOR = 5e-4
+
+
+def _add_date_match(axis, result: dict, status: str) -> None:
+    axis.plot(
+        result["metrics"][f"date_match_fpr_{status}"]["mean"],
+        result["metrics"][f"date_match_tpr_{status}"]["mean"],
+        marker="D",
+        ms=8,
+        ls="none",
+        mec="white",
+        mew=1.5,
+        color=AQUA,
+        label="B: stored dates",
+        clip_on=False,
+        zorder=5,
+    )
+    if status == "censored":
+        axis.text(
+            0.96,
+            0.05,
+            "P is 0 for every censored patient",
+            transform=axis.transAxes,
+            ha="right",
+            fontsize=8,
+            color=MUTED,
+        )
 
 
 def draw_figure(sources: list[Path], path: Path) -> None:
     """Draw TPR against FPR, one column per setting, one row per status."""
-    results = [json.loads(source.read_text("utf-8")) for source in sources]
-    figure = Figure(figsize=(3.1 * len(results) + 0.6, 6.6), layout="constrained")
-    axes = figure.subplots(2, len(results), sharex=True, sharey=True, squeeze=False)
-    for column, result in enumerate(results):
-        grid = np.array(result["fpr_grid"])
-        for row, status in enumerate(STATUSES):
-            axis = axes[row][column]
-            axis.plot([_FLOOR, 1], [_FLOOR, 1], color=_MUTED, lw=1, ls=(0, (3, 3)))
-            for score, (label, color) in _LINES.items():
-                curve = np.array(result["curves"][f"{score}_{status}"], dtype=float)
-                mean, spread = curve.mean(axis=0), curve.std(axis=0, ddof=1)
-                visible = np.where(mean > _FLOOR, mean, np.nan)
-                axis.plot(grid, visible, color=color, lw=2, label=label)
-                low = np.clip(mean - spread, _FLOOR, 1)
-                high = np.clip(mean + spread, _FLOOR, 1)
-                axis.fill_between(grid, low, high, color=color, alpha=0.15, lw=0)
-            axis.plot(
-                result["metrics"][f"date_match_fpr_{status}"]["mean"],
-                result["metrics"][f"date_match_tpr_{status}"]["mean"],
-                marker="D", ms=8, ls="none", mec="white", mew=1.5,
-                color=_MATCH[1], label=_MATCH[0], clip_on=False, zorder=5,
-            )  # fmt: skip
-            if status == "censored":
-                axis.text(
-                    0.96, 0.05, "P is 0 for every censored patient",
-                    transform=axis.transAxes, ha="right", fontsize=8, color=_MUTED,
-                )  # fmt: skip
-            axis.set(xscale="log", yscale="log", xlim=(1e-3, 1), ylim=(_FLOOR, 1.15))
-            axis.grid(color=_GRID, lw=0.7)
-            axis.set_axisbelow(True)
-            axis.spines[["top", "right"]].set_visible(False)
-            axis.tick_params(colors=_MUTED, labelsize=8, which="both")
-            if row == 0:
-                config = result["config"]
-                axis.set_title(
-                    f"{config['n_genes']} genes, {config['censoring']:.0%} censored",
-                    fontsize=10, color=_INK,
-                )  # fmt: skip
-            if column == 0:
-                axis.set_ylabel(f"{status.capitalize()}\nTrue positive rate", color=_INK)
-            if row == 1:
-                axis.set_xlabel("False positive rate", color=_INK)
-    handles, labels = axes[0][0].get_legend_handles_labels()
-    figure.legend(
-        handles, labels, loc="outside upper center", ncols=3, frameon=False, fontsize=9
+    draw_roc_panels(
+        sources,
+        path,
+        LINES,
+        note=lambda c: f"Synthetic cohorts, {c['n_train']} training patients",
+        decorate=_add_date_match,
     )
-    config = results[0]["config"]
-    figure.supxlabel(
-        f"Synthetic cohorts, {config['n_train']} training patients, "
-        f"{len(results[0]['seeds'])} seeds. Lines: mean; bands: ±1 SD; dashed: chance.",
-        fontsize=8, color=_MUTED,
-    )  # fmt: skip
-    save_with_sources(figure, path, sources)
 
 
 def main(argv: list[str] | None = None) -> None:

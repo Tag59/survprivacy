@@ -18,14 +18,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.9"]
+dev = ["pytest>=8", "pytest-xdist>=3.6", "ruff>=0.9"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["survprivacy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q --durations=5"
+# Four processes; tests sharing a fixture stay together.
+addopts = "-q --durations=5 -n 4 --dist loadscope"
 
 [tool.ruff]
 line-length = 90
