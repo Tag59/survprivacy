@@ -108,8 +108,8 @@ Related work to read and cite before any novelty claim:
 - **M4** privacy/utility curve with DP-SGD
 - **M5** federated extension
 
-Do not start a milestone until the previous one is verified. M0 is done.
-Current: **M1, code complete**, to be merged through a pull request (`docs/plan-m1.md`).
+Do not start a milestone until the previous one is verified. M0 and M1 are
+done. Current: **M2a, in progress** (`docs/plan-m2.md`).
 
 ## Definition of done: run at the end of every task
 
