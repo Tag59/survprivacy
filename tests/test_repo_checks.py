@@ -6,8 +6,8 @@ import sys
 import uuid
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import pytest
+from matplotlib.figure import Figure
 
 from survprivacy.figures import save_with_sources
 from survprivacy.results import build_result, render_table
@@ -142,10 +142,9 @@ def test_update_readme_rewrites_the_table(repo):
 
 
 def save_figure(repo, name="fig.png"):
-    figure, _ = plt.subplots(figsize=(1, 1))
+    figure = Figure(figsize=(1, 1))
     path = repo / "docs" / "figures" / name
     save_with_sources(figure, path, [repo / "results" / "demo.json"])
-    plt.close(figure)
     return path
 
 
@@ -165,9 +164,8 @@ def test_figure_older_than_its_results_is_reported(repo):
 def test_figure_without_declared_results_is_reported(repo):
     path = repo / "docs" / "figures" / "fig.png"
     path.parent.mkdir(parents=True)
-    figure, _ = plt.subplots(figsize=(1, 1))
+    figure = Figure(figsize=(1, 1))
     figure.savefig(path)
-    plt.close(figure)
     assert any("fig.png" in p for p in repo_checks.check_published_numbers(repo))
 
 

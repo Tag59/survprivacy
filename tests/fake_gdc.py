@@ -139,7 +139,7 @@ def serve(gdc: FakeGDC):
             self._reply(200, json.dumps({"data": page}).encode())
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    Thread(target=server.serve_forever, daemon=True).start()
+    Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     try:
         yield f"http://127.0.0.1:{server.server_port}"
     finally:
