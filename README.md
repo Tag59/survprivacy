@@ -74,7 +74,8 @@ Range over seeds: unconverged_fits 0–5, patients_deceased 45–64, nonmember_p
 This is a **defensive** tool. It is meant to be run by the people who hold the data, on
 their own models, before releasing them.
 
-- Only open-access TCGA data will be used, downloaded by script and never committed.
+- Only open-access TCGA data are used, downloaded by script and never committed. See
+  [docs/data.md](docs/data.md).
 - Controlled-access data (dbGaP) must never be used here, in code, issues or examples.
 - A per-patient audit report is itself sensitive. Treat it like the cohort it describes.
 
@@ -134,7 +135,7 @@ per-seed values are in [`results/`](results/m0_coxph_synthetic.json); without `-
 
 - [x] **M0** Synthetic cohort, reference Cox model, c-index over several seeds
 - [x] **M1** Per-patient threshold attack on Cox models, TPR at low FPR
-- [ ] **M2** LiRA with shadow models (done), open-access TCGA-BRCA, DeepSurv
+- [ ] **M2** LiRA with shadow models (done), open-access TCGA-BRCA loader (done), DeepSurv
 - [ ] **M3** Risk by subgroup and by censoring status
 - [ ] **M4** Privacy/utility curve with differentially private training
 - [ ] **M5** Federated setting

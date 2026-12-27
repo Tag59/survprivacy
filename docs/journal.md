@@ -62,3 +62,20 @@ survie : B n'est pas une découverte. Non lus, faute d'accès : medRxiv
 10.1101/2024.10.09.24315159, et le corps d'arXiv 2202.03758 et 2409.04716.
 
 **Pour M2c.** Mesurer le temps de Cox avec 1 000 gènes avant de lancer les fantômes.
+
+## 2026-12-27 : M2b, chargeur TCGA-BRCA
+
+**Fait.** Téléchargement depuis le GDC et construction de la cohorte, testés contre un faux
+serveur local. Aucune donnée réelle téléchargée. Le mode plan, lancé sur le vrai GDC, annonce
+1 095 fichiers et 4,6 Go, tous en accès ouvert (version 46.0).
+
+**Reste à confirmer au premier vrai téléchargement.** Le format exact des fichiers (décrit
+d'après la documentation et des exemples publics), les effectifs après exclusions et la
+présence de patients avec plusieurs diagnostics.
+
+**Temps, sur données inventées de taille réelle.** Lecture de tous les fichiers : environ
+40 s, puis cache. Cox : 0,2 s avec 100 gènes, 0,7 s avec 300, 8 s avec 1 000. M2c se limitera
+à 100 ou 300 gènes pour Cox.
+
+**Choix à discuter.** Les stades 0 et X sont exclus. L'origine ethnique non déclarée est
+gardée comme catégorie, pour ne pas faire disparaître ces patients de l'analyse de M3.

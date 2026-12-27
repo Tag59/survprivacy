@@ -93,6 +93,8 @@ Related work to read and cite before any novelty claim:
   requires pandas < 3. Use a dedicated `.venv`.
 - On Linux, the default PyPI `torch` pulls CUDA packages. CPU contributors and CI use
   the PyTorch CPU index.
+- Cox with lifelines on half of a TCGA-sized cohort: about 0.2 s with 100 genes, 0.7 s with
+  300, 8 s with 1,000 (invented data, one thread). Use 100 to 300 genes for shadow models.
 - scikit-survival is GPL-3.0-or-later, lifelines is MIT. Keep the core on lifelines.
 
 ## Target architecture (built progressively)
@@ -114,7 +116,8 @@ Related work to read and cite before any novelty claim:
 - **M5** federated extension
 
 Do not start a milestone until the previous one is verified. M0, M1 and M2a are
-done. Current: **M2b, in progress** (`docs/plan-m2.md`).
+done. Current: **M2b, code complete** on a fake GDC server (`docs/plan-m2.md`).
+The real download has not been run: it needs the owner's explicit approval.
 
 ## Definition of done: run at the end of every task
 
@@ -124,9 +127,10 @@ A task is finished only when all three hold, with the command output shown:
 2. **Numbers.** Every published result (README, docs, figures) traces to a file in
    `results/` that lists at least 5 distinct seeds, the per-seed values, and the mean
    and standard deviation recomputed from them.
-3. **No patient data.** No data file is tracked, no TCGA barcode
-   (`TCGA-XX-XXXX`) appears in any tracked file or in Git history, and `data/` and
-   `reports/` are ignored.
+3. **No patient data.** No data file is tracked, no TCGA barcode (`TCGA-XX-XXXX`) or GDC
+   UUID appears in any tracked file or in Git history, and `data/` and `reports/` are
+   ignored. Results on real patients set `real_patients` and never describe a group of
+   fewer than 10.
 
 Figures go in `docs/figures/` and are saved with `survprivacy.figures.save_with_sources`,
 which lets the check reject a figure older than its results.

@@ -13,8 +13,8 @@ below. It needs no GPU and should take seconds. On Windows, use WSL or Git Bash.
 
 ## Rules
 
-**No patient data, ever.** Data files are rejected whatever they contain, and so is any
-TCGA barcode, including in Git history. Need data in a test? Use
+**No patient data, ever.** Data files are rejected whatever they contain, and so are TCGA
+barcodes and GDC identifiers (UUIDs), including in Git history. Need data in a test? Use
 `survprivacy.data.synthetic.generate_cohort`. If you committed patient data by mistake, do
 not push; if you already have, tell the maintainer at once.
 
