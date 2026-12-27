@@ -8,83 +8,42 @@ seeds are drawn unless --replay is given, which reuses those of the existing fil
 
 import argparse
 import json
-import multiprocessing
 import os
-import platform
 import secrets
-import warnings
-from collections.abc import Callable
-from concurrent.futures import ProcessPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from functools import partial
-from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
-from lifelines.exceptions import ConvergenceWarning
 from matplotlib.figure import Figure
 
 from survprivacy.attacks.evaluation import tpr_at_fpr
 from survprivacy.attacks.signals import compute_signals
 from survprivacy.attacks.stability import repeated_audit
-from survprivacy.data.cohort import Cohort
-from survprivacy.data.synthetic import generate_cohort
+from survprivacy.experiments.common import (
+    FPR_GRID,
+    FPR_TARGETS,
+    STATUSES,
+    Setting,
+    count_convergence_warnings,
+    draw_cohorts,
+    run_seeds,
+)
 from survprivacy.figures import save_with_sources
 from survprivacy.metrics import concordance
 from survprivacy.models import CoxPH
-from survprivacy.results import MIN_SEEDS, build_result
+from survprivacy.results import MIN_SEEDS
 
-STATUSES = {"deceased": True, "censored": False}
 SCORES = ("likelihood", "partial")
-FPR_TARGETS = {"1pct": 0.01, "0.1pct": 0.001}
-FPR_GRID = np.geomspace(1e-3, 1, 25)
-
-
-@dataclass(frozen=True)
-class Setting:
-    n_genes: int
-    censoring: float
-    penalizer: float = 0.01
-
-    @property
-    def slug(self) -> str:
-        return f"g{self.n_genes}_c{round(100 * self.censoring)}"
-
-
 SETTINGS = [Setting(g, c) for g in (10, 100) for c in (0.6, 0.86)]
 STABILITY_SETTING = Setting(100, 0.86)
-
-
-def _draw(setting: Setting, n: int, n_reference: int, seed) -> tuple[Cohort, Cohort]:
-    pool = generate_cohort(
-        n + n_reference,
-        n_genes=setting.n_genes,
-        censoring=setting.censoring,
-        whole_days=True,
-        seed=seed,
-    )
-    return pool.subset(pool.patient_id[:n]), pool.subset(pool.patient_id[n:])
-
-
-def _count_convergence_warnings(run: Callable):
-    """Return the outcome of ``run`` and how many fits lifelines warned about."""
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        outcome = run()
-    # lifelines also warns about low variance; only failed convergence is counted.
-    failed = [
-        w
-        for w in caught
-        if issubclass(w.category, ConvergenceWarning) and "failed to" in str(w.message)
-    ]
-    return outcome, len(failed)
 
 
 def _threshold_one_seed(
     seed: int, setting: Setting, n_train: int, n_reference: int
 ) -> dict:
-    train, reference = _draw(setting, n_train, n_reference, seed)
-    model, unconverged = _count_convergence_warnings(
+    train, reference = draw_cohorts(setting, n_train, n_reference, seed)
+    model, unconverged = count_convergence_warnings(
         lambda: CoxPH(setting.penalizer).fit(train)
     )
     members = compute_signals(model, train, reference)
@@ -116,8 +75,8 @@ def _stability_one_seed(
     seed: int, setting: Setting, n: int, n_reference: int, n_splits: int, fpr: float
 ) -> dict:
     cohort_seed, split_seed = np.random.SeedSequence(seed).spawn(2)
-    cohort, reference = _draw(setting, n, n_reference, cohort_seed)
-    audit, unconverged = _count_convergence_warnings(
+    cohort, reference = draw_cohorts(setting, n, n_reference, cohort_seed)
+    audit, unconverged = count_convergence_warnings(
         lambda: repeated_audit(
             cohort,
             reference,
@@ -140,35 +99,6 @@ def _stability_one_seed(
     return {"values": values, "counts": counts, "curves": {}}
 
 
-def _run(one_seed: Callable, name: str, seeds: list[int], config: dict, jobs: int):
-    if jobs == 1:
-        outcomes = [one_seed(seed) for seed in seeds]
-    else:
-        # One BLAS thread per process: workers would otherwise compete for cores.
-        for variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
-            os.environ.setdefault(variable, "1")
-        context = multiprocessing.get_context("spawn")
-        with ProcessPoolExecutor(jobs, mp_context=context) as pool:
-            outcomes = list(pool.map(one_seed, seeds))
-
-    def gather(field: str) -> dict[str, list]:
-        return {key: [o[field][key] for o in outcomes] for key in outcomes[0][field]}
-
-    values = gather("values")
-    # A metric is published only if every seed could support it.
-    missing = [key for key, per_seed in values.items() if None in per_seed]
-    details = {"not_resolvable": missing, "counts": gather("counts")}
-    if curves := gather("curves"):
-        details |= {"fpr_grid": FPR_GRID.tolist(), "curves": curves}
-    resolved = {key: v for key, v in values.items() if key not in missing}
-    result = build_result(name, seeds, resolved, config, **details)
-    packages = ("lifelines", "numpy", "pandas")
-    result["environment"] = {"python": platform.python_version()} | {
-        package: version(package) for package in packages
-    }
-    return result
-
-
 def run_threshold(
     setting: Setting,
     seeds: list[int],
@@ -181,7 +111,7 @@ def run_threshold(
     sizes = {"n_train": n_train, "n_reference": n_reference}
     one_seed = partial(_threshold_one_seed, setting=setting, **sizes)
     config = asdict(setting) | sizes
-    return _run(one_seed, f"m1_threshold_{setting.slug}", seeds, config, jobs)
+    return run_seeds(one_seed, f"m1_threshold_{setting.slug}", seeds, config, jobs)
 
 
 def run_stability(
@@ -198,7 +128,7 @@ def run_stability(
     sizes = {"n": n, "n_reference": n_reference, "n_splits": n_splits, "fpr": fpr}
     one_seed = partial(_stability_one_seed, setting=setting, **sizes)
     config = asdict(setting) | sizes
-    return _run(one_seed, f"m1_stability_{setting.slug}", seeds, config, jobs)
+    return run_seeds(one_seed, f"m1_stability_{setting.slug}", seeds, config, jobs)
 
 
 _INK, _MUTED, _GRID = "#191919", "#666666", "#e6e6e6"
