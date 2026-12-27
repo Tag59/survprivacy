@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -178,3 +179,16 @@ def test_readme_table_can_select_metrics(repo):
     assert "c_index" in readme.read_text()
     assert "<!-- results:demo c_* -->" in readme.read_text()
     assert repo_checks.check_published_numbers(repo) == []
+
+
+@pytest.mark.parametrize("in_history", [False, True])
+def test_gdc_identifier_is_reported(repo, in_history):
+    (repo / "notes.md").write_text(f"case {uuid.uuid4()}\n")
+    if in_history:
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "oops")
+        git(repo, "rm", "-q", "notes.md")
+        git(repo, "commit", "-qm", "remove")
+    expected = "history" if in_history else "notes.md"
+    problems = repo_checks.check_no_patient_data(repo)
+    assert any(expected in p and "identifier" in p for p in problems)

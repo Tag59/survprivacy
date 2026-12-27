@@ -83,3 +83,19 @@ def test_table_shows_what_could_not_be_resolved_and_the_sample_sizes():
 def test_per_seed_details_must_cover_every_seed(field):
     result = make_result() | {field: {"x": [1, 2]}}
     assert any(field in problem for problem in validate_result(result))
+
+
+@pytest.mark.parametrize(("size", "valid"), [(9, False), (10, True)])
+def test_real_cohort_results_need_ten_patients_per_group(size, valid):
+    counts = {"patients_deceased": [50, 50, 50, 50, size]}
+    result = make_result() | {"real_patients": True, "counts": counts}
+    assert (validate_result(result) == []) is valid
+
+
+def test_real_cohort_results_must_state_group_sizes():
+    assert validate_result(make_result() | {"real_patients": True})
+
+
+def test_small_groups_are_fine_on_synthetic_data():
+    counts = {"patients_deceased": [3] * 5}
+    assert validate_result(make_result() | {"counts": counts}) == []

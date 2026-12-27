@@ -23,6 +23,12 @@ IGNORED_DIRS = ("data/", "reports/")
 # TCGA participant barcode; the documentation placeholder TCGA-XX-XXXX is allowed.
 BARCODE = re.compile(r"TCGA-(?!XX-XXXX)[A-Z0-9]{2}-[A-Z0-9]{4}", re.IGNORECASE)
 
+# The GDC names patients and files by UUID; nothing else in this project uses them.
+GDC_IDENTIFIER = re.compile(
+    r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.IGNORECASE
+)
+IDENTIFIERS = {"TCGA barcode": BARCODE, "GDC identifier": GDC_IDENTIFIER}
+
 # <!-- results:FILE [METRIC_PATTERN] -->
 TABLE = re.compile(
     r"<!-- results:([\w-]+)(?: (\S+))? -->\n(.*?)\n<!-- /results -->", re.DOTALL
@@ -46,6 +52,10 @@ def _is_data_file(name: str) -> bool:
     return Path(name).suffix.lower() in DATA_SUFFIXES
 
 
+def _identifiers_in(text: str) -> list[str]:
+    return [kind for kind, pattern in IDENTIFIERS.items() if pattern.search(text)]
+
+
 def check_no_patient_data(root: Path) -> list[str]:
     """Check files Git tracks or would add, then every commit on every branch."""
     problems = []
@@ -54,14 +64,14 @@ def check_no_patient_data(root: Path) -> list[str]:
         path = root / name
         if _is_data_file(name):
             problems.append(f"{name}: data files must not be in the repository")
-        if path.is_file() and BARCODE.search(path.read_text("utf-8", errors="replace")):
-            problems.append(f"{name}: contains a TCGA barcode")
+        text = path.read_text("utf-8", errors="replace") if path.is_file() else ""
+        problems += [f"{name}: contains a {kind}" for kind in _identifiers_in(text)]
 
     added = _git(root, "log", "--all", "--diff-filter=AR", "--name-only", "--format=")
     for name in sorted(set(filter(_is_data_file, added.splitlines()))):
         problems.append(f"history: data file {name} was committed")
-    if BARCODE.search(_git(root, "log", "--all", "-p", "--text", "--format=%B")):
-        problems.append("history: a commit contains a TCGA barcode")
+    history = _git(root, "log", "--all", "-p", "--text", "--format=%B")
+    problems += [f"history: a commit contains a {k}" for k in _identifiers_in(history)]
 
     for directory in IGNORED_DIRS:
         probe = ["git", "check-ignore", "-q", f"{directory}probe"]

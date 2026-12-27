@@ -9,6 +9,7 @@ import statistics
 from fnmatch import fnmatch
 
 MIN_SEEDS = 5
+MIN_GROUP = 10  # smallest group of real patients a published number may describe
 
 
 def build_result(
@@ -21,7 +22,8 @@ def build_result(
     """Summarise per-seed metric values, refusing anything that is not publishable.
 
     Optional ``details``: ``not_resolvable`` lists metrics the sample cannot support,
-    ``counts`` and ``curves`` hold one entry per seed under each name.
+    ``counts`` and ``curves`` hold one entry per seed under each name, and
+    ``real_patients`` marks results that must not describe small groups.
     """
     if len(set(seeds)) < MIN_SEEDS:
         raise ValueError(f"a result needs at least {MIN_SEEDS} distinct seeds")
@@ -60,7 +62,21 @@ def validate_result(result: object) -> list[str]:
         for name, per_seed in result.get(field, {}).items():
             if len(per_seed) != len(seeds):
                 problems.append(f"{field} {name}: needs one entry per seed")
+    if result.get("real_patients"):
+        problems += _small_group_problems(result.get("counts", {}))
     return problems
+
+
+def _small_group_problems(counts: dict[str, list[int]]) -> list[str]:
+    """Results on real patients describe groups large enough to hide each of them."""
+    groups = {name: n for name, n in counts.items() if name.startswith("patients_")}
+    if not groups:
+        return ["real patients: group sizes are missing (counts named patients_*)"]
+    return [
+        f"real patients: {name} has fewer than {MIN_GROUP} patients"
+        for name, sizes in groups.items()
+        if min(sizes) < MIN_GROUP
+    ]
 
 
 def _metric_problems(metric: object, n_seeds: int) -> list[str]:
