@@ -43,3 +43,22 @@ comparaison, B (dates enregistrées) mesuré à part. Détails dans `docs/method
 
 **Pour M2.** LiRA calibrera le seuil patient par patient. Vérifier aussi si scikit-survival
 et les autres bibliothèques stockent les dates exactes.
+
+## 2026-12-27 : M2a, LiRA sur Cox
+
+**Décision.** Score de risque R en principal, V en comparaison.
+
+**Ce qui ressort, sur données synthétiques.** LiRA trouve des fuites chez les censurés, que
+le seuil commun ne voyait pas. La conclusion de M1 sur les censurés est corrigée dans le
+README et dans `docs/method.md`.
+
+**Erreur évitée.** La première version de `audit_model` entraînait des fantômes plus petits
+que le modèle audité. Résultat : aucun décédé membre signalé, soit une fausse assurance
+complète. Les tests passaient. C'est le contrôle de calibration sur des patients étrangers
+au modèle qui l'a révélé. Règle : toujours regarder `exposure` chez les non-membres.
+
+**Travaux lus.** Bonomi et al. (2020) couvrent déjà la fuite par les marches d'une courbe de
+survie : B n'est pas une découverte. Non lus, faute d'accès : medRxiv
+10.1101/2024.10.09.24315159, et le corps d'arXiv 2202.03758 et 2409.04716.
+
+**Pour M2c.** Mesurer le temps de Cox avec 1 000 gènes avant de lancer les fantômes.

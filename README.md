@@ -13,50 +13,60 @@ patient by patient. survprivacy aims to fill that gap: give it a trained surviva
 and its training cohort, and it reports which patients are exposed and by how much. What
 each countermeasure costs in accuracy will come next.
 
-> **Status: early development.** A first attack works on Cox models, and has been measured
-> on synthetic data only. It is a weak attack: a low score is **not** proof that a model is
-> safe to release. See the [roadmap](#roadmap).
+> **Status: early development.** Two attacks work on Cox models, measured on synthetic data
+> only. A low score is **not** proof that a model is safe to release. See the
+> [roadmap](#roadmap).
 
 ## First findings
 
-On synthetic cohorts, with three membership signals ([method](docs/method.md)):
+On synthetic cohorts ([method](docs/method.md)):
 
 - **A shared Cox model can expose its whole training set without any overfitting.** Models
-  fitted by lifelines store the exact follow-up time of every training patient. Everyone in
-  the training set matches; others match only when they share a date by chance.
-- **Deceased patients leak, censored patients barely do**, once those dates are smoothed
-  away and if the model overfits.
-- **The Cox partial likelihood is blind to censored patients.** Their contribution to
-  it is always zero, so auditing with it alone would miss them entirely.
+  fitted by lifelines or scikit-survival store the exact follow-up time of every training
+  patient. Bonomi et al. ([JAMIA, 2020][bonomi]) had shown this kind of leak for exact
+  survival curves; it applies to the model objects people share.
+- **Once those dates are removed, overfitted models still give patients away.** LiRA, which
+  compares each patient with models trained with and without them, needs nothing but risk
+  scores.
+- **Deceased patients are the most exposed, but censored patients leak too.** A simpler
+  attack, with one threshold for everyone, missed them completely.
 
-![True positive rate against false positive rate for each signal](docs/figures/m1_threshold.png)
+![True positive rate against false positive rate for LiRA and the shared threshold](docs/figures/m2_lira.png)
 
-For the most overfitted setting (100 genes, 86% censored), at 1% FPR:
+For the most overfitted setting (100 genes, 86% censored), at 1% FPR. `k` is the number of
+shadow models:
 
-<!-- results:m1_threshold_g100_c86 tpr_at_1pct_* -->
+<!-- results:m2_lira_g100_c86 tpr_at_1pct_* -->
 | Metric | Mean ± SD | Seeds |
 |---|---|---|
-| `tpr_at_1pct_likelihood_deceased` | 0.170 ± 0.069 | 20 |
-| `tpr_at_1pct_partial_deceased` | 0.020 ± 0.034 | 20 |
-| `tpr_at_1pct_likelihood_censored` | 0.011 ± 0.008 | 20 |
-| `tpr_at_1pct_partial_censored` | 0.000 ± 0.000 | 20 |
+| `tpr_at_1pct_threshold_risk_deceased` | 0.038 ± 0.012 | 10 |
+| `tpr_at_1pct_threshold_likelihood_deceased` | 0.176 ± 0.057 | 10 |
+| `tpr_at_1pct_lira_likelihood_k127_deceased` | 0.158 ± 0.058 | 10 |
+| `tpr_at_1pct_lira_risk_k16_deceased` | 0.287 ± 0.082 | 10 |
+| `tpr_at_1pct_lira_risk_k64_deceased` | 0.378 ± 0.083 | 10 |
+| `tpr_at_1pct_lira_risk_k127_deceased` | 0.383 ± 0.078 | 10 |
+| `tpr_at_1pct_threshold_risk_censored` | 0.000 ± 0.000 | 10 |
+| `tpr_at_1pct_threshold_likelihood_censored` | 0.010 ± 0.001 | 10 |
+| `tpr_at_1pct_lira_likelihood_k127_censored` | 0.038 ± 0.004 | 10 |
+| `tpr_at_1pct_lira_risk_k16_censored` | 0.011 ± 0.001 | 10 |
+| `tpr_at_1pct_lira_risk_k64_censored` | 0.031 ± 0.004 | 10 |
+| `tpr_at_1pct_lira_risk_k127_censored` | 0.036 ± 0.004 | 10 |
 
-Range over seeds: unconverged_fits 0–1, members_deceased 22–49, nonmembers_deceased 1659–1686, members_censored 151–178, nonmembers_censored 10314–10341.
+Range over seeds: unconverged_fits 0–5, patients_deceased 45–64, nonmember_pairs_deceased 2816–4096, patients_censored 336–355, nonmember_pairs_censored 21504–22784.
 <!-- /results -->
 
-Averages hide individuals. Over 100 models trained on random halves of a cohort, this is
-the share of patients flagged at least half the time, when they were in the training half
-(`in`) and when they were not (`out`):
+Averages hide individuals. This is the share of patients flagged by at least half of the
+models, among those trained on them (`in`) and those that were not (`out`):
 
-<!-- results:m1_stability_g100_c86 share_* -->
+<!-- results:m2_lira_g100_c86 share_* -->
 | Metric | Mean ± SD | Seeds |
 |---|---|---|
-| `share_flagged_half_the_time_in_deceased` | 0.167 ± 0.073 | 10 |
+| `share_flagged_half_the_time_in_deceased` | 0.427 ± 0.091 | 10 |
 | `share_flagged_half_the_time_out_deceased` | 0.000 ± 0.000 | 10 |
-| `share_flagged_half_the_time_in_censored` | 0.001 ± 0.002 | 10 |
-| `share_flagged_half_the_time_out_censored` | 0.001 ± 0.001 | 10 |
+| `share_flagged_half_the_time_in_censored` | 0.034 ± 0.005 | 10 |
+| `share_flagged_half_the_time_out_censored` | 0.000 ± 0.000 | 10 |
 
-Range over seeds: unconverged_fits 0–6, patients_deceased 48–60, patients_censored 340–352.
+Range over seeds: unconverged_fits 0–5, patients_deceased 45–64, nonmember_pairs_deceased 2816–4096, patients_censored 336–355, nonmember_pairs_censored 21504–22784.
 <!-- /results -->
 
 ## Ethics
@@ -80,26 +90,27 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Audit a Cox model trained on a synthetic cohort:
+Audit a Cox model trained on part of a synthetic cohort (about ten seconds):
 
 ```python
-from survprivacy.attacks.threshold import score_patients
+from survprivacy.attacks.lira import audit_model
+from survprivacy.data.split import random_split
 from survprivacy.data.synthetic import generate_cohort
 from survprivacy.models import CoxPH
 
-pool = generate_cohort(n=5000, n_genes=100, censoring=0.86, whole_days=True, seed=1)
-train = pool.subset(pool.patient_id[:200])
-reference = pool.subset(pool.patient_id[200:])  # same population, never used for training
+cohort = generate_cohort(n=400, n_genes=100, censoring=0.86, whole_days=True, seed=1)
+split = random_split(cohort, out_fraction=0.5, seed=2)
+train, _ = split.apply(cohort)
 
 model = CoxPH().fit(train)
-scores = score_patients(model, train, reference)
-print(scores.sort_values("exposure").head())
+audit = audit_model(model, cohort, split, fit=CoxPH().fit, n_shadows=64, seed=3)
+print(audit.sort_values("exposure").head(10))
 ```
 
 `exposure` is the share of comparable non-members who look at least as much like training
-patients. The closer to 0, the more the patient stands out. Read it as a ranking: among 200
-patients, a few low values are expected by chance alone, especially for censored patients.
-Use `survprivacy.attacks.stability.repeated_audit` to see who is flagged consistently.
+patients. The closer to 0, the more the patient stands out. A few low values are expected by
+chance alone, so compare with the patients the model never saw (`member` is False), which the
+audit also returns. No held-out patients? Use `audit_recipe`.
 
 ## Reference model
 
@@ -123,7 +134,7 @@ per-seed values are in [`results/`](results/m0_coxph_synthetic.json); without `-
 
 - [x] **M0** Synthetic cohort, reference Cox model, c-index over several seeds
 - [x] **M1** Per-patient threshold attack on Cox models, TPR at low FPR
-- [ ] **M2** LiRA with shadow models, DeepSurv, open-access TCGA-BRCA
+- [ ] **M2** LiRA with shadow models (done), open-access TCGA-BRCA, DeepSurv
 - [ ] **M3** Risk by subgroup and by censoring status
 - [ ] **M4** Privacy/utility curve with differentially private training
 - [ ] **M5** Federated setting
@@ -137,3 +148,4 @@ Contributions are welcome, and none require a GPU: see [CONTRIBUTING.md](CONTRIB
 [Apache-2.0](LICENSE)
 
 [knolle]: https://doi.org/10.1038/s41586-026-10688-0
+[bonomi]: https://doi.org/10.1093/jamia/ocz195

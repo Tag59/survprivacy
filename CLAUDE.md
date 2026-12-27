@@ -17,7 +17,8 @@ classifiers. As of 2026-12-25 we found no tool that audits survival models patie
 patient. Write "we found no...", never "none exists": the search was not exhaustive.
 Related work to read and cite before any novelty claim:
 
-- Bonomi et al., JAMIA 2020, doi:10.1093/jamia/ocz195 (privacy in survival analyses)
+- Bonomi et al., JAMIA 2020, doi:10.1093/jamia/ocz195: each step of an exact survival
+  curve can reveal a patient. Prior work for signal B, always cite it.
 - medRxiv 10.1101/2024.10.09.24315159 (federated survival analysis, binning and DP;
   a search summary says it discusses membership inference; not read yet)
 - arXiv 2412.05164 (DP Kaplan-Meier, with a membership inference evaluation)
@@ -68,7 +69,11 @@ Related work to read and cite before any novelty claim:
   the threat model and the reference population used for each signal.
 - **A stored baseline hazard can leak by itself.** In lifelines 0.30.3, the index of
   `baseline_hazard_` is the exact set of training times, and its non-zero jumps are
-  the exact event times. This is signal B, always reported apart from V.
+  the exact event times. scikit-survival 0.28.0 stores all times too (Cox and forest).
+  This is signal B, always reported apart from V.
+- **LiRA uses R, the centred risk score, as its main signal** (V is a comparison). Shadows
+  must have the training size of the audited model: otherwise the audit clears members.
+  Always check that `exposure` is even over non-members.
 - **TPR at 0.1% FPR needs enough non-members.** FLamby's TCGA-BRCA table has 1,096
   patients, 151 of them with an event. With 500 non-members, the smallest non-zero
   FPR is 0.2%. Always print the number of non-members, and print "not resolvable"
@@ -109,7 +114,7 @@ Related work to read and cite before any novelty claim:
 - **M5** federated extension
 
 Do not start a milestone until the previous one is verified. M0 and M1 are
-done. Current: **M2a, in progress** (`docs/plan-m2.md`).
+done. Current: **M2a, code complete**, to be merged through a pull request (`docs/plan-m2.md`).
 
 ## Definition of done: run at the end of every task
 
