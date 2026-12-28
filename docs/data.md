@@ -45,6 +45,8 @@ These data describe real people, even without names.
   tissue is preferred to FFPE, then the first file identifier.
 - **Outcome.** Days to death, or days to the last recorded contact for patients not known to
   have died. The last contact is the latest date over all follow-up records.
+- **Stage.** That of the diagnosis the GDC marks as the primary disease. Other cancers,
+  metastases and recurrences are listed too, sometimes with their own stage.
 - **Covariates.** Age, stage from I to IV without subdivisions, and protein-coding genes as
   `log2(TPM + 1)`.
 - **Exclusions**, counted in this order: no tumour expression, follow-up missing, follow-up

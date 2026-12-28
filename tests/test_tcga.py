@@ -111,3 +111,38 @@ def test_cohort_can_be_modelled(tmp_path):
     cohort, _ = load_tcga(fetch(gdc, tmp_path))
     risk = CoxPH(0.1).fit(cohort).predict_risk(cohort.covariates)
     assert np.isfinite(risk).all()
+
+
+def other_cancer(stage):
+    return {"ajcc_pathologic_stage": stage, "diagnosis_is_primary_disease": False}
+
+
+def test_stage_is_that_of_the_primary_disease(tmp_path):
+    gdc = FakeGDC()
+    others = [other_cancer("Stage IV"), {"ajcc_pathologic_stage": "Stage III"}]
+    gdc.add_case("p", stage="Stage IA", other_diagnoses=others)
+    gdc.add_file("p", [1, 2, 3, 4])
+    cohort, _ = load_tcga(fetch(gdc, tmp_path))
+    assert cohort.groups["stage"].tolist() == ["I"]
+
+
+def test_stage_of_another_cancer_is_not_a_substitute(tmp_path):
+    gdc = FakeGDC()
+    gdc.add_patients(2)
+    gdc.add_case("p", stage=None, other_diagnoses=[other_cancer("Stage IV")])
+    gdc.add_file("p", [1, 2, 3, 4])
+    _, exclusions = load_tcga(fetch(gdc, tmp_path))
+    assert exclusions["stage missing or unusable"] == 1
+
+
+def test_download_made_before_the_primary_flag_is_rejected(tmp_path):
+    gdc = FakeGDC()
+    gdc.add_patients(2)
+    folder = fetch(gdc, tmp_path)
+    cases = json.loads((folder / "cases.json").read_text())
+    for case in cases:
+        for diagnosis in case["diagnoses"]:
+            del diagnosis["diagnosis_is_primary_disease"]
+    (folder / "cases.json").write_text(json.dumps(cases))
+    with pytest.raises(ValueError, match="survprivacy.data.gdc"):
+        load_tcga(folder)

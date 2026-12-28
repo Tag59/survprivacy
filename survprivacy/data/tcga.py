@@ -32,6 +32,11 @@ def load_tcga(folder: Path = DEFAULT_FOLDER) -> tuple[Cohort, dict[str, int]]:
         )
     manifest = json.loads((folder / "manifest.json").read_text("utf-8"))
     cases = json.loads((folder / "cases.json").read_text("utf-8"))
+    if not any(_primary_diagnosis(case) for case in cases):
+        raise ValueError(
+            "no diagnosis is marked as the primary disease: run "
+            "python -m survprivacy.data.gdc --yes again to refresh the clinical records"
+        )
     genes, matrix = _load_expression(folder, manifest["files"])
     row_of = {file["case_id"]: row for row, file in enumerate(manifest["files"])}
 
@@ -78,6 +83,18 @@ def load_tcga(folder: Path = DEFAULT_FOLDER) -> tuple[Cohort, dict[str, int]]:
     return cohort, counts
 
 
+def _primary_diagnosis(case: dict) -> dict:
+    """Return the diagnosis the cohort is about.
+
+    The GDC also lists earlier and later cancers, metastases and recurrences, in no
+    particular order, and some have a stage of their own.
+    """
+    for diagnosis in case.get("diagnoses") or []:
+        if diagnosis.get("diagnosis_is_primary_disease") is True:
+            return diagnosis
+    return {}
+
+
 def _read_case(case: dict) -> dict:
     person = case.get("demographic") or {}
     diagnoses = case.get("diagnoses") or []
@@ -89,13 +106,13 @@ def _read_case(case: dict) -> dict:
         contacts = [d.get("days_to_last_follow_up") for d in diagnoses]
         contacts += [f.get("days_to_follow_up") for f in case.get("follow_ups") or []]
         time = max((c for c in contacts if c is not None), default=None)
-    stages = [_STAGE.fullmatch(d.get("ajcc_pathologic_stage") or "") for d in diagnoses]
+    stage = _STAGE.fullmatch(_primary_diagnosis(case).get("ajcc_pathologic_stage") or "")
     return {
         "patient_id": case["case_id"],
         "dead": dead,
         "time": time,
         "age": person.get("age_at_index"),
-        "stage": next((match[1] for match in stages if match), None),
+        "stage": stage[1] if stage else None,
         "race": person.get("race") or "not reported",
     }
 

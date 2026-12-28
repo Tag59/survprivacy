@@ -127,3 +127,9 @@ def test_command_line_refuses_a_folder_git_would_track(gdc, url, tmp_path):
     (tmp_path / ".gitignore").write_text("/d/\n")
     main(["--output", str(tmp_path / "d"), "--url", url, "--yes"])
     assert (tmp_path / "d" / "manifest.json").exists()
+
+
+def test_primary_disease_flag_is_requested(gdc, url, tmp_path):
+    gdc.add_patients(1)
+    download(build_plan(url), tmp_path, url, wait=0)
+    assert "diagnosis_is_primary_disease" in dict(gdc.queries)["cases"]["fields"]

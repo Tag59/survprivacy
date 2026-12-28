@@ -48,6 +48,7 @@ _CASE_FIELDS = [
     "demographic.race",
     "demographic.gender",
     "diagnoses.ajcc_pathologic_stage",
+    "diagnoses.diagnosis_is_primary_disease",
     "diagnoses.days_to_last_follow_up",
     "follow_ups.days_to_follow_up",
 ]

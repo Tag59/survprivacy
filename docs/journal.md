@@ -79,3 +79,19 @@ présence de patients avec plusieurs diagnostics.
 
 **Choix à discuter.** Les stades 0 et X sont exclus. L'origine ethnique non déclarée est
 gardée comme catégorie, pour ne pas faire disparaître ces patients de l'analyse de M3.
+
+## 2026-12-28 : premier vrai téléchargement de TCGA-BRCA
+
+**Fait.** Les 1 095 fichiers (version 46.0) sont téléchargés et contrôlés, en 12 minutes. Le
+format est celui attendu. Première lecture : 55 s, puis cache.
+
+**Erreur trouvée grâce aux vraies données.** Le GDC liste plusieurs diagnostics pour certains
+patients (autre cancer, métastase, récidive), dans un ordre quelconque. Le chargeur prenait le
+premier stade venu. Il prend maintenant celui du diagnostic marqué comme maladie principale.
+Le faux serveur ne pouvait pas le révéler : il ne donnait qu'un diagnostic par patient.
+
+**Cohorte.** 1 048 patients gardés, dont 139 décédés.
+
+**À prévoir.** Le stade IV et certaines catégories d'origine ethnique sont très petits : pour
+M3, il faudra regrouper ou ne rien publier sous 10 patients. Environ 400 gènes sont constants,
+ce que la sélection par variance écarte.

@@ -48,7 +48,15 @@ class FakeGDC:
         self.corrupt = set()  # file ids whose content is altered in transit
 
     def add_case(
-        self, name, *, dead=False, days=1000, age=60, stage="Stage IIA", race="white"
+        self,
+        name,
+        *,
+        dead=False,
+        days=1000,
+        age=60,
+        stage="Stage IIA",
+        race="white",
+        other_diagnoses=(),
     ):
         case_id = fake_id(name)
         self.cases.append(
@@ -62,7 +70,13 @@ class FakeGDC:
                     "race": race,
                     "gender": "female",
                 },
-                "diagnoses": [{"ajcc_pathologic_stage": stage}],
+                "diagnoses": [
+                    *other_diagnoses,
+                    {
+                        "ajcc_pathologic_stage": stage,
+                        "diagnosis_is_primary_disease": True,
+                    },
+                ],
                 "follow_ups": []
                 if dead or days is None
                 else [{"days_to_follow_up": days // 2}, {"days_to_follow_up": days}],

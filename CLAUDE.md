@@ -116,8 +116,8 @@ Related work to read and cite before any novelty claim:
 - **M5** federated extension
 
 Do not start a milestone until the previous one is verified. M0, M1 and M2a are
-done. Current: **M2b, code complete** on a fake GDC server (`docs/plan-m2.md`).
-The real download has not been run: it needs the owner's explicit approval.
+done. Current: **M2b done**, checked on the real files (`docs/plan-m2.md`).
+M2c has not started.
 
 ## Definition of done: run at the end of every task
 
