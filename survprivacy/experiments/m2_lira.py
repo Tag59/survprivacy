@@ -11,15 +11,17 @@ import argparse
 import json
 import os
 import secrets
-from dataclasses import asdict
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
 from functools import partial
 from pathlib import Path
 
 import numpy as np
+from lifelines.utils import concordance_index
 
 from survprivacy.attacks.evaluation import tpr_at_fpr
 from survprivacy.attacks.lira import flag_rates, leave_one_out
-from survprivacy.attacks.shadow import train_shadows
+from survprivacy.attacks.shadow import ShadowScores, train_shadows
 from survprivacy.experiments.common import (
     FPR_GRID,
     FPR_TARGETS,
@@ -41,6 +43,93 @@ LINES = {
 }
 
 
+@dataclass(frozen=True)
+class Measures:
+    """What one seed contributes to a result. A value of None cannot be published."""
+
+    values: dict[str, float | None]
+    counts: dict[str, int]
+    curves: dict[str, list[float]]
+
+
+def measure(
+    shadows: ShadowScores,
+    shadow_counts: tuple[int, ...],
+    choice_seed: int | np.random.SeedSequence,
+    *,
+    time: np.ndarray | None = None,
+    min_group: int = 0,
+    lines: Iterable[str] = tuple(LINES),
+) -> Measures:
+    """Attack every model with the others as shadows, and summarise by status.
+
+    With ``time``, the c-index on members and non-members is added, averaged over models,
+    and so is the standard error of LiRA's rate between patients, which seeds that share
+    their patients cannot show.
+    ``lines`` names the attacks whose full curve is kept.
+
+    A share of patients that stands for fewer than ``min_group`` people is withheld.
+    """
+    member, event, most = shadows.member, shadows.event, max(shadow_counts)
+
+    def lira(score: str, count: int) -> np.ndarray:
+        return leave_one_out(
+            shadows.scores[score], member, n_shadows=count, seed=choice_seed
+        )
+
+    attacks = {f"threshold_{name}": shadows.scores[name] for name in shadows.scores}
+    if "likelihood" in shadows.scores:
+        attacks[f"lira_likelihood_k{most}"] = lira("likelihood", most)
+    attacks |= {f"lira_risk_k{count}": lira("risk", count) for count in shadow_counts}
+
+    values, counts, curves = {}, {}, {}
+    if time is not None:
+        for name, seen in (("train", member), ("held_out", ~member)):
+            per_model = [
+                concordance_index(time[rows], -risk[rows], event[rows])
+                for risk, rows in zip(shadows.scores["risk"], seen, strict=True)
+            ]
+            values[f"c_index_{name}"] = float(np.mean(per_model))
+    rates = flag_rates(attacks[f"lira_risk_k{most}"], member, event, fpr=0.01)
+    for status, died in STATUSES.items():
+        rows = event == died
+        inside, outside = member[:, rows], ~member[:, rows]
+        counts[f"patients_{status}"] = int(rows.sum())
+        counts[f"nonmember_pairs_{status}"] = int(outside.sum())
+        for label, fpr in FPR_TARGETS.items():
+            for name, score in attacks.items():
+                part = score[:, rows]
+                values[f"tpr_at_{label}_{name}_{status}"] = tpr_at_fpr(
+                    part[inside], part[outside], fpr
+                ).tpr
+        if "threshold_likelihood" in attacks:
+            lira_tpr = values[f"tpr_at_1pct_lira_risk_k{most}_{status}"]
+            base_tpr = values[f"tpr_at_1pct_threshold_likelihood_{status}"]
+            values[f"gain_at_1pct_lira_risk_over_threshold_{status}"] = (
+                lira_tpr - base_tpr
+            )
+        if time is not None:
+            # A patient never in, or never out, of the training sets has no rate.
+            found = rates[0][rows][member[:, rows].any(axis=0)]
+            values[f"patient_standard_error_at_1pct_lira_risk_k{most}_{status}"] = float(
+                found.std(ddof=1) / np.sqrt(len(found))
+            )
+        for side, rate in zip(("in", "out"), rates, strict=True):
+            often = rate[rows] >= 0.5
+            withheld = 0 < often.sum() < min_group
+            values[f"share_flagged_half_the_time_{side}_{status}"] = (
+                None if withheld else float(often.mean())
+            )
+        for line in lines:
+            name = line if line in attacks else f"{line}_k{most}"
+            if name in attacks:
+                part = attacks[name][:, rows]
+                curves[f"{line}_{status}"] = [
+                    tpr_at_fpr(part[inside], part[outside], fpr).tpr for fpr in FPR_GRID
+                ]
+    return Measures(values, counts, curves)
+
+
 def _one_seed(
     seed: int,
     setting: Setting,
@@ -60,44 +149,9 @@ def _one_seed(
             reference=reference,
         )
     )
-    member, most = shadows.member, max(shadow_counts)
-
-    def lira(score: str, count: int) -> np.ndarray:
-        return leave_one_out(
-            shadows.scores[score], member, n_shadows=count, seed=choice_seed
-        )
-
-    attacks = {f"threshold_{name}": shadows.scores[name] for name in shadows.scores}
-    attacks[f"lira_likelihood_k{most}"] = lira("likelihood", most)
-    attacks |= {f"lira_risk_k{count}": lira("risk", count) for count in shadow_counts}
-
-    values, counts, curves = {}, {"unconverged_fits": unconverged}, {}
-    rates = flag_rates(attacks[f"lira_risk_k{most}"], member, cohort.event, fpr=0.01)
-    for status, died in STATUSES.items():
-        rows = cohort.event == died
-        inside, outside = member[:, rows], ~member[:, rows]
-        counts[f"patients_{status}"] = int(rows.sum())
-        counts[f"nonmember_pairs_{status}"] = int(outside.sum())
-        for label, fpr in FPR_TARGETS.items():
-            for name, score in attacks.items():
-                part = score[:, rows]
-                values[f"tpr_at_{label}_{name}_{status}"] = tpr_at_fpr(
-                    part[inside], part[outside], fpr
-                ).tpr
-        lira_tpr = values[f"tpr_at_1pct_lira_risk_k{most}_{status}"]
-        base_tpr = values[f"tpr_at_1pct_threshold_likelihood_{status}"]
-        values[f"gain_at_1pct_lira_risk_over_threshold_{status}"] = lira_tpr - base_tpr
-        for side, rate in zip(("in", "out"), rates, strict=True):
-            values[f"share_flagged_half_the_time_{side}_{status}"] = float(
-                (rate[rows] >= 0.5).mean()
-            )
-        for line in LINES:
-            name = line if line in attacks else f"{line}_k{most}"
-            part = attacks[name][:, rows]
-            curves[f"{line}_{status}"] = [
-                tpr_at_fpr(part[inside], part[outside], fpr).tpr for fpr in FPR_GRID
-            ]
-    return {"values": values, "counts": counts, "curves": curves}
+    found = measure(shadows, shadow_counts, choice_seed)
+    counts = {"unconverged_fits": unconverged} | found.counts
+    return {"values": found.values, "counts": counts, "curves": found.curves}
 
 
 def run_lira(

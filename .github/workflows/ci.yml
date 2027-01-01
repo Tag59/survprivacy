@@ -16,6 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         python: ["3.11", "3.12"]
+        deep: [false]
+        include:
+          - python: "3.12"
+            deep: true # with PyTorch, CPU build
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,5 +29,7 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: pyproject.toml
+      - if: matrix.deep
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e ".[dev]"
       - run: scripts/verify.sh

@@ -59,7 +59,20 @@ def count_convergence_warnings(run: Callable):
     return outcome, len(failed)
 
 
-def run_seeds(one_seed: Callable, name: str, seeds: list[int], config: dict, jobs: int):
+def run_seeds(
+    one_seed: Callable,
+    name: str,
+    seeds: list[int],
+    config: dict,
+    jobs: int,
+    *,
+    packages: tuple[str, ...] = (),
+    **extra,
+) -> dict:
+    """Run ``one_seed`` for each seed and gather a publishable result.
+
+    ``packages`` are recorded with their versions, ``extra`` is added to the result.
+    """
     if jobs == 1:
         outcomes = [one_seed(seed) for seed in seeds]
     else:
@@ -76,13 +89,13 @@ def run_seeds(one_seed: Callable, name: str, seeds: list[int], config: dict, job
     values = gather("values")
     # A metric is published only if every seed could support it.
     missing = [key for key, per_seed in values.items() if None in per_seed]
-    details = {"not_resolvable": missing, "counts": gather("counts")}
+    details = extra | {"not_resolvable": missing, "counts": gather("counts")}
     if curves := gather("curves"):
         details |= {"fpr_grid": FPR_GRID.tolist(), "curves": curves}
     resolved = {key: v for key, v in values.items() if key not in missing}
     result = build_result(name, seeds, resolved, config, **details)
-    packages = ("lifelines", "numpy", "pandas")
     result["environment"] = {"python": platform.python_version()} | {
-        package: version(package) for package in packages
+        package: version(package)
+        for package in ("lifelines", "numpy", "pandas", *packages)
     }
     return result

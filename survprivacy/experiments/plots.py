@@ -22,11 +22,13 @@ def draw_roc_panels(
     *,
     note: Callable[[dict], str],
     decorate: Callable | None = None,
+    title: Callable[[dict], str] | None = None,
 ) -> None:
     """One column per result file, one row per status.
 
     ``lines`` maps a curve name to its label and colour, ``note`` describes the setup from
-    the configuration, ``decorate(axis, result, status)`` adds marks to a panel.
+    the configuration, ``decorate(axis, result, status)`` adds marks to a panel,
+    and ``title(config)`` names a column.
     """
     results = [json.loads(source.read_text("utf-8")) for source in sources]
     figure = Figure(figsize=(3.1 * len(results) + 0.6, 6.6), layout="constrained")
@@ -39,7 +41,9 @@ def draw_roc_panels(
                 decorate(axis, result, status)
         config = result["config"]
         axes[0][column].set_title(
-            f"{config['n_genes']} genes, {config['censoring']:.0%} censored",
+            title(config)
+            if title
+            else f"{config['n_genes']} genes, {config['censoring']:.0%} censored",
             fontsize=10,
             color=INK,
         )
