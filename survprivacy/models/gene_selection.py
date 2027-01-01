@@ -1,5 +1,6 @@
 """Keep the most variable genes, chosen and scaled on the training set only."""
 
+from dataclasses import replace
 from typing import Self
 
 import numpy as np
@@ -25,6 +26,11 @@ class TopVarianceGenes:
         self.genes: list[str] = []
 
     def fit(self, cohort: Cohort) -> Self:
+        self.inner.fit(self.select(cohort))
+        return self
+
+    def select(self, cohort: Cohort) -> Cohort:
+        """Choose and scale the genes on ``cohort``, and return what the model sees."""
         genes = [c for c in cohort.covariates if c.startswith(GENE_PREFIX)]
         if self.n_genes > len(genes):
             raise ValueError(f"{self.n_genes} genes requested, {len(genes)} available")
@@ -36,17 +42,7 @@ class TopVarianceGenes:
         self._mean = values[:, top].mean(axis=0)
         self._scale = np.where(spread[top] > 0, spread[top], 1.0)
         self._clinical = [c for c in cohort.covariates if not c.startswith(GENE_PREFIX)]
-        self.inner.fit(
-            Cohort(
-                covariates=self._transform(cohort.covariates),
-                time=cohort.time,
-                event=cohort.event,
-                patient_id=cohort.patient_id,
-                groups=cohort.groups,
-                true_risk=cohort.true_risk,
-            )
-        )
-        return self
+        return replace(cohort, covariates=self._transform(cohort.covariates))
 
     @property
     def baseline(self) -> BaselineHazard:
