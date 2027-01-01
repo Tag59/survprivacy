@@ -95,3 +95,22 @@ Le faux serveur ne pouvait pas le révéler : il ne donnait qu'un diagnostic par
 **À prévoir.** Le stade IV et certaines catégories d'origine ethnique sont très petits : pour
 M3, il faudra regrouper ou ne rien publier sous 10 patients. Environ 400 gènes sont constants,
 ce que la sélection par variance écarte.
+
+## 2027-01-01 : M2c, DeepSurv et TCGA-BRCA
+
+**Ce qui ressort.** Sur de vrais patients, LiRA retrouve des membres bien plus souvent que le
+hasard, et d'autant plus que le modèle surapprend. Cox à 100 gènes est à la fois le plus précis
+et le moins exposé des quatre modèles. DeepSurv fuit plus que Cox, aussi en synthétique.
+
+**Piège évité.** Sur TCGA, l'écart-type entre graines est minuscule, car toutes réutilisent les
+mêmes patients. Publié seul, il aurait fait croire à une grande précision. J'ai ajouté l'erreur
+type entre patients.
+
+**Réglages.** Choisis sur le c-index hors entraînement, avec d'autres graines mais les mêmes
+patients de TCGA. Le c-index publié peut donc être très légèrement optimiste.
+
+**Matériel.** CPU et GPU donnent le même DeepSurv à la précision du calcul. Le GPU n'apporte
+presque rien à cette taille : tout a été mesuré sur CPU.
+
+**Pour M4.** L'arrêt précoce est la première parade à mesurer. La perte de Cox lie les patients
+entre eux : DP-SGD demandera une autre perte.

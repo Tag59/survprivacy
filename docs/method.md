@@ -92,9 +92,11 @@ For a given patient, follow-up time and status never change. Their likelihood va
 through the risk score and the baseline curve. R keeps the first and drops the second, which
 adds noise. It also needs nothing but predictions, so it applies to any survival model.
 
-Two rules are enforced by tests:
+Three rules are enforced by tests:
 
 - the audited model is never among its own shadows;
+- each shadow DeepSurv starts from its own random weights, as an attacker does not know those
+  of the audited model;
 - shadows are trained on **as many patients as the audited model**. An earlier version did
   not do this. It cleared every deceased member of an overfitted model, because smaller
   shadows overfit more and made the audited model look innocent.
@@ -108,12 +110,11 @@ Two rules are enforced by tests:
 - **The realised FPR never exceeds the target**, including with tied scores.
 - **Not resolvable is a result.** Below 1 / FPR non-members the target cannot be measured,
   and no number is given.
-- **Seeds.** Each seed draws a new cohort. Tables give the mean and the sample standard
+- **Seeds.** On synthetic data, each seed draws a new cohort. Tables give the mean and the sample standard
   deviation over seeds.
 
 LiRA rates are computed over (patient, model) pairs. Pairs from one patient are not
-independent, so thousands of pairs are not thousands of patients. The spread shown is over
-seeds, each with a new cohort.
+independent, so thousands of pairs are not thousands of patients.
 
 ### Per-patient outputs
 
@@ -133,7 +134,247 @@ models rather than one model.
 patient is flagged when they were in the training half, and when they were not. Someone
 flagged in both cases is merely unusual. Someone flagged only as a member is exposed.
 
-## Results: LiRA (M2a)
+## Results: TCGA-BRCA (M2c)
+
+Real patients: see [data.md](data.md) for the cohort. For each of 10 seeds, 128 models are
+trained on random halves, and each is attacked with the others as shadows. Genes are chosen on
+each training half.
+
+![True positive rate against false positive rate on TCGA-BRCA](figures/m2_tcga.png)
+
+1. **LiRA identifies training patients far more often than chance**, for both models and both
+   statuses. The exposure grows with overfitting: compare `c_index_train` and
+   `c_index_held_out`.
+2. **The most accurate model was also the least exposed.** Cox with 100 genes ranks unseen
+   patients best. Going to 300 genes or to DeepSurv lowers the held-out c-index and raises
+   the leak. This concerns four settings on one cohort, not survival models in general.
+3. **DeepSurv leaks more than Cox** for the same number of genes, here and on synthetic
+   cohorts. It is trained without early stopping or dropout, which might change this.
+4. **A shared threshold sees nothing for censored patients**, and does worse than chance.
+
+**How to read the spread.** There is one real cohort. Seeds change the splits and the starting
+weights, never the patients, so the SD is small and does not measure the uncertainty of the
+result. `patient_standard_error` is the standard error of the LiRA rate between patients, at a
+fixed threshold. It is the one to use, above all for the few deceased patients. Neither covers
+the difference between hospitals. At 0.1% FPR, rates for deceased patients rest on repeated
+pairs from few people and are fragile.
+
+**Settings.** The Cox penalty, and the length and weight decay of DeepSurv, were chosen in a
+small trial on held-out c-index, with other seeds but the same TCGA patients. The result of
+the attacks played no part. A share of patients standing for fewer than 10 people is withheld.
+
+### TCGA-BRCA, Cox, 100 genes
+
+<!-- results:m2_tcga_cox_g100 -->
+| Metric | Mean ± SD | Seeds |
+|---|---|---|
+| `c_index_train` | 0.872 ± 0.001 | 10 |
+| `c_index_held_out` | 0.712 ± 0.003 | 10 |
+| `tpr_at_1pct_threshold_risk_deceased` | 0.040 ± 0.003 | 10 |
+| `tpr_at_1pct_lira_risk_k16_deceased` | 0.051 ± 0.005 | 10 |
+| `tpr_at_1pct_lira_risk_k64_deceased` | 0.116 ± 0.006 | 10 |
+| `tpr_at_1pct_lira_risk_k127_deceased` | 0.125 ± 0.006 | 10 |
+| `tpr_at_0.1pct_threshold_risk_deceased` | 0.010 ± 0.001 | 10 |
+| `tpr_at_0.1pct_lira_risk_k16_deceased` | 0.003 ± 0.001 | 10 |
+| `tpr_at_0.1pct_lira_risk_k64_deceased` | 0.025 ± 0.005 | 10 |
+| `tpr_at_0.1pct_lira_risk_k127_deceased` | 0.030 ± 0.004 | 10 |
+| `patient_standard_error_at_1pct_lira_risk_k127_deceased` | 0.014 ± 0.000 | 10 |
+| `share_flagged_half_the_time_out_deceased` | 0.000 ± 0.000 | 10 |
+| `tpr_at_1pct_threshold_risk_censored` | 0.006 ± 0.000 | 10 |
+| `tpr_at_1pct_lira_risk_k16_censored` | 0.011 ± 0.001 | 10 |
+| `tpr_at_1pct_lira_risk_k64_censored` | 0.017 ± 0.001 | 10 |
+| `tpr_at_1pct_lira_risk_k127_censored` | 0.021 ± 0.001 | 10 |
+| `tpr_at_0.1pct_threshold_risk_censored` | 0.000 ± 0.000 | 10 |
+| `tpr_at_0.1pct_lira_risk_k16_censored` | 0.001 ± 0.000 | 10 |
+| `tpr_at_0.1pct_lira_risk_k64_censored` | 0.002 ± 0.000 | 10 |
+| `tpr_at_0.1pct_lira_risk_k127_censored` | 0.004 ± 0.001 | 10 |
+| `patient_standard_error_at_1pct_lira_risk_k127_censored` | 0.003 ± 0.000 | 10 |
+| `share_flagged_half_the_time_out_censored` | 0.000 ± 0.000 | 10 |
+| `share_flagged_half_the_time_in_deceased` | not resolvable | 10 |
+| `share_flagged_half_the_time_in_censored` | not resolvable | 10 |
+
+Range over seeds: unconverged_fits 0–0, patients_deceased 139–139, nonmember_pairs_deceased 8960–8960, patients_censored 909–909, nonmember_pairs_censored 58112–58112.
+<!-- /results -->
+
+### TCGA-BRCA, Cox, 300 genes
+
+<!-- results:m2_tcga_cox_g300 -->
+| Metric | Mean ± SD | Seeds |
+|---|---|---|
+| `c_index_train` | 0.950 ± 0.001 | 10 |
+| `c_index_held_out` | 0.681 ± 0.004 | 10 |
+| `tpr_at_1pct_threshold_risk_deceased` | 0.088 ± 0.008 | 10 |
+| `tpr_at_1pct_lira_risk_k16_deceased` | 0.175 ± 0.016 | 10 |
+| `tpr_at_1pct_lira_risk_k64_deceased` | 0.311 ± 0.008 | 10 |
+| `tpr_at_1pct_lira_risk_k127_deceased` | 0.321 ± 0.015 | 10 |
+| `tpr_at_0.1pct_threshold_risk_deceased` | 0.024 ± 0.008 | 10 |
+| `tpr_at_0.1pct_lira_risk_k16_deceased` | 0.009 ± 0.005 | 10 |
+| `tpr_at_0.1pct_lira_risk_k64_deceased` | 0.104 ± 0.018 | 10 |
+| `tpr_at_0.1pct_lira_risk_k127_deceased` | 0.122 ± 0.017 | 10 |
+| `patient_standard_error_at_1pct_lira_risk_k127_deceased` | 0.027 ± 0.001 | 10 |
+| `share_flagged_half_the_time_in_deceased` | 0.364 ± 0.022 | 10 |
+| `share_flagged_half_the_time_out_deceased` | 0.000 ± 0.000 | 10 |
+| `tpr_at_1pct_threshold_risk_censored` | 0.003 ± 0.000 | 10 |
+| `tpr_at_1pct_lira_risk_k16_censored` | 0.013 ± 0.001 | 10 |
+| `tpr_at_1pct_lira_risk_k64_censored` | 0.030 ± 0.001 | 10 |
+| `tpr_at_1pct_lira_risk_k127_censored` | 0.036 ± 0.001 | 10 |
+| `tpr_at_0.1pct_threshold_risk_censored` | 0.000 ± 0.000 | 10 |
+| `tpr_at_0.1pct_lira_risk_k16_censored` | 0.001 ± 0.000 | 10 |
+| `tpr_at_0.1pct_lira_risk_k64_censored` | 0.005 ± 0.001 | 10 |
+| `tpr_at_0.1pct_lira_risk_k127_censored` | 0.009 ± 0.001 | 10 |
+| `patient_standard_error_at_1pct_lira_risk_k127_censored` | 0.005 ± 0.000 | 10 |
+| `share_flagged_half_the_time_in_censored` | 0.031 ± 0.003 | 10 |
+| `share_flagged_half_the_time_out_censored` | 0.000 ± 0.000 | 10 |
+
+Range over seeds: unconverged_fits 0–0, patients_deceased 139–139, nonmember_pairs_deceased 8960–8960, patients_censored 909–909, nonmember_pairs_censored 58112–58112.
+<!-- /results -->
+
+### TCGA-BRCA, DeepSurv, 100 genes
+
+<!-- results:m2_tcga_deepsurv_g100 -->
+| Metric | Mean ± SD | Seeds |
+|---|---|---|
+| `c_index_train` | 0.951 ± 0.001 | 10 |
+| `c_index_held_out` | 0.678 ± 0.004 | 10 |
+| `tpr_at_1pct_threshold_risk_deceased` | 0.097 ± 0.007 | 10 |
+| `tpr_at_1pct_lira_risk_k16_deceased` | 0.221 ± 0.014 | 10 |
+| `tpr_at_1pct_lira_risk_k64_deceased` | 0.374 ± 0.013 | 10 |
+| `tpr_at_1pct_lira_risk_k127_deceased` | 0.391 ± 0.014 | 10 |
+| `tpr_at_0.1pct_threshold_risk_deceased` | 0.026 ± 0.004 | 10 |
+| `tpr_at_0.1pct_lira_risk_k16_deceased` | 0.015 ± 0.007 | 10 |
+| `tpr_at_0.1pct_lira_risk_k64_deceased` | 0.143 ± 0.023 | 10 |
+| `tpr_at_0.1pct_lira_risk_k127_deceased` | 0.160 ± 0.024 | 10 |
+| `patient_standard_error_at_1pct_lira_risk_k127_deceased` | 0.027 ± 0.000 | 10 |
+| `share_flagged_half_the_time_in_deceased` | 0.467 ± 0.027 | 10 |
+| `share_flagged_half_the_time_out_deceased` | 0.000 ± 0.000 | 10 |
+| `tpr_at_1pct_threshold_risk_censored` | 0.004 ± 0.000 | 10 |
+| `tpr_at_1pct_lira_risk_k16_censored` | 0.014 ± 0.001 | 10 |
+| `tpr_at_1pct_lira_risk_k64_censored` | 0.035 ± 0.001 | 10 |
+| `tpr_at_1pct_lira_risk_k127_censored` | 0.041 ± 0.001 | 10 |
+| `tpr_at_0.1pct_threshold_risk_censored` | 0.000 ± 0.000 | 10 |
+| `tpr_at_0.1pct_lira_risk_k16_censored` | 0.001 ± 0.000 | 10 |
+| `tpr_at_0.1pct_lira_risk_k64_censored` | 0.007 ± 0.001 | 10 |
+| `tpr_at_0.1pct_lira_risk_k127_censored` | 0.011 ± 0.001 | 10 |
+| `patient_standard_error_at_1pct_lira_risk_k127_censored` | 0.005 ± 0.000 | 10 |
+| `share_flagged_half_the_time_in_censored` | 0.037 ± 0.004 | 10 |
+| `share_flagged_half_the_time_out_censored` | 0.000 ± 0.000 | 10 |
+
+Range over seeds: unconverged_fits 0–0, patients_deceased 139–139, nonmember_pairs_deceased 8960–8960, patients_censored 909–909, nonmember_pairs_censored 58112–58112.
+<!-- /results -->
+
+### TCGA-BRCA, DeepSurv, 300 genes
+
+<!-- results:m2_tcga_deepsurv_g300 -->
+| Metric | Mean ± SD | Seeds |
+|---|---|---|
+| `c_index_train` | 0.991 ± 0.000 | 10 |
+| `c_index_held_out` | 0.642 ± 0.005 | 10 |
+| `tpr_at_1pct_threshold_risk_deceased` | 0.269 ± 0.008 | 10 |
+| `tpr_at_1pct_lira_risk_k16_deceased` | 0.579 ± 0.019 | 10 |
+| `tpr_at_1pct_lira_risk_k64_deceased` | 0.667 ± 0.009 | 10 |
+| `tpr_at_1pct_lira_risk_k127_deceased` | 0.677 ± 0.009 | 10 |
+| `tpr_at_0.1pct_threshold_risk_deceased` | 0.117 ± 0.019 | 10 |
+| `tpr_at_0.1pct_lira_risk_k16_deceased` | 0.131 ± 0.053 | 10 |
+| `tpr_at_0.1pct_lira_risk_k64_deceased` | 0.427 ± 0.032 | 10 |
+| `tpr_at_0.1pct_lira_risk_k127_deceased` | 0.435 ± 0.029 | 10 |
+| `patient_standard_error_at_1pct_lira_risk_k127_deceased` | 0.035 ± 0.001 | 10 |
+| `share_flagged_half_the_time_in_deceased` | 0.714 ± 0.016 | 10 |
+| `share_flagged_half_the_time_out_deceased` | 0.000 ± 0.000 | 10 |
+| `tpr_at_1pct_threshold_risk_censored` | 0.002 ± 0.000 | 10 |
+| `tpr_at_1pct_lira_risk_k16_censored` | 0.027 ± 0.001 | 10 |
+| `tpr_at_1pct_lira_risk_k64_censored` | 0.072 ± 0.002 | 10 |
+| `tpr_at_1pct_lira_risk_k127_censored` | 0.079 ± 0.002 | 10 |
+| `tpr_at_0.1pct_threshold_risk_censored` | 0.000 ± 0.000 | 10 |
+| `tpr_at_0.1pct_lira_risk_k16_censored` | 0.001 ± 0.000 | 10 |
+| `tpr_at_0.1pct_lira_risk_k64_censored` | 0.025 ± 0.002 | 10 |
+| `tpr_at_0.1pct_lira_risk_k127_censored` | 0.032 ± 0.002 | 10 |
+| `patient_standard_error_at_1pct_lira_risk_k127_censored` | 0.008 ± 0.000 | 10 |
+| `share_flagged_half_the_time_in_censored` | 0.084 ± 0.004 | 10 |
+| `share_flagged_half_the_time_out_censored` | 0.000 ± 0.000 | 10 |
+
+Range over seeds: unconverged_fits 0–0, patients_deceased 139–139, nonmember_pairs_deceased 8960–8960, patients_censored 909–909, nonmember_pairs_censored 58112–58112.
+<!-- /results -->
+
+Reproduce with `python -m survprivacy.experiments.m2_tcga --replay`, once the data are
+downloaded. It takes about 15 minutes on 10 cores.
+
+## Results: DeepSurv on synthetic cohorts (M2c)
+
+Same cohorts and same training halves as Cox below. DeepSurv leaks more in every setting, most
+of all with 100 genes.
+
+### DeepSurv, 10 genes, 60% censored
+
+<!-- results:m2_deepsurv_g10_c60 tpr_at_1pct_lira_* -->
+| Metric | Mean ± SD | Seeds |
+|---|---|---|
+| `tpr_at_1pct_lira_likelihood_k127_deceased` | 0.038 ± 0.003 | 10 |
+| `tpr_at_1pct_lira_risk_k16_deceased` | 0.016 ± 0.003 | 10 |
+| `tpr_at_1pct_lira_risk_k64_deceased` | 0.030 ± 0.003 | 10 |
+| `tpr_at_1pct_lira_risk_k127_deceased` | 0.035 ± 0.004 | 10 |
+| `tpr_at_1pct_lira_likelihood_k127_censored` | 0.027 ± 0.005 | 10 |
+| `tpr_at_1pct_lira_risk_k16_censored` | 0.013 ± 0.001 | 10 |
+| `tpr_at_1pct_lira_risk_k64_censored` | 0.025 ± 0.003 | 10 |
+| `tpr_at_1pct_lira_risk_k127_censored` | 0.027 ± 0.004 | 10 |
+
+Range over seeds: patients_deceased 149–176, nonmember_pairs_deceased 9472–11264, patients_censored 224–251, nonmember_pairs_censored 14336–16128.
+<!-- /results -->
+
+### DeepSurv, 10 genes, 86% censored
+
+<!-- results:m2_deepsurv_g10_c86 tpr_at_1pct_lira_* -->
+| Metric | Mean ± SD | Seeds |
+|---|---|---|
+| `tpr_at_1pct_lira_likelihood_k127_deceased` | 0.115 ± 0.023 | 10 |
+| `tpr_at_1pct_lira_risk_k16_deceased` | 0.053 ± 0.013 | 10 |
+| `tpr_at_1pct_lira_risk_k64_deceased` | 0.104 ± 0.023 | 10 |
+| `tpr_at_1pct_lira_risk_k127_deceased` | 0.122 ± 0.031 | 10 |
+| `tpr_at_1pct_lira_likelihood_k127_censored` | 0.014 ± 0.002 | 10 |
+| `tpr_at_1pct_lira_risk_k16_censored` | 0.011 ± 0.001 | 10 |
+| `tpr_at_1pct_lira_risk_k64_censored` | 0.014 ± 0.002 | 10 |
+| `tpr_at_1pct_lira_risk_k127_censored` | 0.015 ± 0.002 | 10 |
+
+Range over seeds: patients_deceased 44–75, nonmember_pairs_deceased 2816–4864, patients_censored 325–356, nonmember_pairs_censored 20736–22784.
+<!-- /results -->
+
+### DeepSurv, 100 genes, 60% censored
+
+<!-- results:m2_deepsurv_g100_c60 tpr_at_1pct_lira_* -->
+| Metric | Mean ± SD | Seeds |
+|---|---|---|
+| `tpr_at_1pct_lira_likelihood_k127_deceased` | 0.280 ± 0.031 | 10 |
+| `tpr_at_1pct_lira_risk_k16_deceased` | 0.178 ± 0.032 | 10 |
+| `tpr_at_1pct_lira_risk_k64_deceased` | 0.290 ± 0.032 | 10 |
+| `tpr_at_1pct_lira_risk_k127_deceased` | 0.302 ± 0.030 | 10 |
+| `tpr_at_1pct_lira_likelihood_k127_censored` | 0.158 ± 0.014 | 10 |
+| `tpr_at_1pct_lira_risk_k16_censored` | 0.065 ± 0.014 | 10 |
+| `tpr_at_1pct_lira_risk_k64_censored` | 0.153 ± 0.017 | 10 |
+| `tpr_at_1pct_lira_risk_k127_censored` | 0.163 ± 0.014 | 10 |
+
+Range over seeds: patients_deceased 143–184, nonmember_pairs_deceased 9216–11776, patients_censored 216–257, nonmember_pairs_censored 13824–16384.
+<!-- /results -->
+
+### DeepSurv, 100 genes, 86% censored
+
+<!-- results:m2_deepsurv_g100_c86 tpr_at_1pct_lira_* -->
+| Metric | Mean ± SD | Seeds |
+|---|---|---|
+| `tpr_at_1pct_lira_likelihood_k127_deceased` | 0.663 ± 0.056 | 10 |
+| `tpr_at_1pct_lira_risk_k16_deceased` | 0.562 ± 0.080 | 10 |
+| `tpr_at_1pct_lira_risk_k64_deceased` | 0.738 ± 0.055 | 10 |
+| `tpr_at_1pct_lira_risk_k127_deceased` | 0.747 ± 0.058 | 10 |
+| `tpr_at_1pct_lira_likelihood_k127_censored` | 0.061 ± 0.005 | 10 |
+| `tpr_at_1pct_lira_risk_k16_censored` | 0.021 ± 0.003 | 10 |
+| `tpr_at_1pct_lira_risk_k64_censored` | 0.058 ± 0.007 | 10 |
+| `tpr_at_1pct_lira_risk_k127_censored` | 0.066 ± 0.008 | 10 |
+
+Range over seeds: patients_deceased 45–64, nonmember_pairs_deceased 2816–4096, patients_censored 336–355, nonmember_pairs_censored 21504–22784.
+<!-- /results -->
+
+The other metrics are in `results/`. Reproduce with
+`python -m survprivacy.experiments.m2_deepsurv`.
+
+## Results: LiRA on Cox, synthetic cohorts (M2a)
 
 Cohorts of 400 patients. For each seed, 128 Cox models are trained on random halves, and each
 is attacked with the others as shadows.
@@ -309,7 +550,7 @@ Range over seeds: unconverged_fits 0–5, patients_deceased 45–64, nonmember_p
 <!-- /results -->
 
 Reproduce with `python -m survprivacy.experiments.m2_lira --replay`.
-## Results: shared threshold (M1)
+## Results: shared threshold, synthetic cohorts (M1)
 
 ![True positive rate against false positive rate for each signal](figures/m1_threshold.png)
 
@@ -441,8 +682,12 @@ Reproduce with `python -m survprivacy.experiments.m1_threshold --replay`.
 
 ## Limits
 
-- **Synthetic data only.** Survival times follow the model that is fitted, and censoring is
-  independent of the covariates. Nothing here says how exposed real patients are.
+- **One real cohort.** TCGA-BRCA comes from many sites but is a single cohort, with few deaths
+  and short follow-up. Nothing here says how exposed the patients of another hospital are.
+- **Synthetic cohorts are idealised.** Survival times follow the model that is fitted, and
+  censoring is independent of the covariates.
+- **Half the cohort.** Every model is trained on half of the patients. A model trained on all
+  of them would usually overfit less.
 - **No attack proves safety.** LiRA found leaks that the shared threshold missed. A stronger
   attack may find more.
 - **LiRA assumes a strong attacker**: they know the training recipe and hold data from the

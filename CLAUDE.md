@@ -79,6 +79,9 @@ Related work to read and cite before any novelty claim:
   FPR is 0.2%. Always print the number of non-members, and print "not resolvable"
   rather than a number when it is below 1/FPR. Patient-by-shadow-model pairs are not
   independent: do not count them as if they were patients.
+- **On TCGA, the SD over seeds is not the uncertainty**: seeds share the same patients.
+  Always show `patient_standard_error` next to it.
+- **Shadow networks need different random starts**, or the attack is not realistic.
 - **DP-SGD assumes a per-example loss.** The Cox partial likelihood couples patients
   through risk sets, so Opacus on a standard DeepSurv loss does not give the stated
   guarantee. Settle this before M4 (a discrete-time loss is one candidate).
@@ -115,9 +118,9 @@ Related work to read and cite before any novelty claim:
 - **M4** privacy/utility curve with DP-SGD
 - **M5** federated extension
 
-Do not start a milestone until the previous one is verified. M0, M1 and M2a are
-done. Current: **M2b done**, checked on the real files (`docs/plan-m2.md`).
-M2c has not started.
+Do not start a milestone until the previous one is verified. M0, M1, M2a and M2b
+are done. Current: **M2c, code complete**, to be merged through a pull request
+(`docs/plan-m2.md`).
 
 ## Definition of done: run at the end of every task
 

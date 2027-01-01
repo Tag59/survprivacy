@@ -42,7 +42,8 @@ must also run on CPU, and the whole test suite must stay under 2 minutes.
 ## Adding a survival model
 
 Implement `fit` and `predict_risk` from `survprivacy.models.SurvivalModel`; a higher score
-means an earlier expected death. `tests/test_models.py` shows what is expected.
+means an earlier expected death. `tests/test_models.py` shows what is expected. Tests that need
+PyTorch are skipped without it; CI runs them in a separate job.
 
 ## Pull requests
 

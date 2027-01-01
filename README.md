@@ -13,61 +13,65 @@ patient by patient. survprivacy aims to fill that gap: give it a trained surviva
 and its training cohort, and it reports which patients are exposed and by how much. What
 each countermeasure costs in accuracy will come next.
 
-> **Status: early development.** Two attacks work on Cox models, measured on synthetic data
-> only. A low score is **not** proof that a model is safe to release. See the
-> [roadmap](#roadmap).
+> **Status: early development.** Two attacks work on Cox and DeepSurv models, measured on
+> synthetic cohorts and on TCGA-BRCA. A low score is **not** proof that a model is safe to
+> release. See the [roadmap](#roadmap).
 
 ## First findings
 
-On synthetic cohorts ([method](docs/method.md)):
+Details and limits are in [docs/method.md](docs/method.md).
 
+- **Models trained on real breast cancer patients give many of them away.** LiRA compares
+  each patient with models trained with and without them, and needs nothing but risk scores.
+  The more a model overfits, the more it leaks.
+- **Here, more accurate also meant more private.** Of the four models tried on TCGA-BRCA, the
+  simplest ranked unseen patients best and leaked least. Adding genes, or a neural network,
+  made both worse.
+- **Deceased patients are the most exposed, but censored patients leak too.** A simpler
+  attack, with one threshold for everyone, missed them completely.
 - **A shared Cox model can expose its whole training set without any overfitting.** Models
   fitted by lifelines or scikit-survival store the exact follow-up time of every training
   patient. Bonomi et al. ([JAMIA, 2020][bonomi]) had shown this kind of leak for exact
   survival curves; it applies to the model objects people share.
-- **Once those dates are removed, overfitted models still give patients away.** LiRA, which
-  compares each patient with models trained with and without them, needs nothing but risk
-  scores.
-- **Deceased patients are the most exposed, but censored patients leak too.** A simpler
-  attack, with one threshold for everyone, missed them completely.
 
-![True positive rate against false positive rate for LiRA and the shared threshold](docs/figures/m2_lira.png)
+![True positive rate against false positive rate on TCGA-BRCA, for Cox and DeepSurv](docs/figures/m2_tcga.png)
 
-For the most overfitted setting (100 genes, 86% censored), at 1% FPR. `k` is the number of
-shadow models:
+LiRA on TCGA-BRCA, for the least and the most overfitted of the four models. `k127` means 127
+shadow models.
 
-<!-- results:m2_lira_g100_c86 tpr_at_1pct_* -->
+Cox, 100 genes:
+
+<!-- results:m2_tcga_cox_g100 *_k127_* -->
 | Metric | Mean ± SD | Seeds |
 |---|---|---|
-| `tpr_at_1pct_threshold_risk_deceased` | 0.038 ± 0.012 | 10 |
-| `tpr_at_1pct_threshold_likelihood_deceased` | 0.176 ± 0.057 | 10 |
-| `tpr_at_1pct_lira_likelihood_k127_deceased` | 0.158 ± 0.058 | 10 |
-| `tpr_at_1pct_lira_risk_k16_deceased` | 0.287 ± 0.082 | 10 |
-| `tpr_at_1pct_lira_risk_k64_deceased` | 0.378 ± 0.083 | 10 |
-| `tpr_at_1pct_lira_risk_k127_deceased` | 0.383 ± 0.078 | 10 |
-| `tpr_at_1pct_threshold_risk_censored` | 0.000 ± 0.000 | 10 |
-| `tpr_at_1pct_threshold_likelihood_censored` | 0.010 ± 0.001 | 10 |
-| `tpr_at_1pct_lira_likelihood_k127_censored` | 0.038 ± 0.004 | 10 |
-| `tpr_at_1pct_lira_risk_k16_censored` | 0.011 ± 0.001 | 10 |
-| `tpr_at_1pct_lira_risk_k64_censored` | 0.031 ± 0.004 | 10 |
-| `tpr_at_1pct_lira_risk_k127_censored` | 0.036 ± 0.004 | 10 |
+| `tpr_at_1pct_lira_risk_k127_deceased` | 0.125 ± 0.006 | 10 |
+| `tpr_at_0.1pct_lira_risk_k127_deceased` | 0.030 ± 0.004 | 10 |
+| `patient_standard_error_at_1pct_lira_risk_k127_deceased` | 0.014 ± 0.000 | 10 |
+| `tpr_at_1pct_lira_risk_k127_censored` | 0.021 ± 0.001 | 10 |
+| `tpr_at_0.1pct_lira_risk_k127_censored` | 0.004 ± 0.001 | 10 |
+| `patient_standard_error_at_1pct_lira_risk_k127_censored` | 0.003 ± 0.000 | 10 |
 
-Range over seeds: unconverged_fits 0–5, patients_deceased 45–64, nonmember_pairs_deceased 2816–4096, patients_censored 336–355, nonmember_pairs_censored 21504–22784.
+Range over seeds: unconverged_fits 0–0, patients_deceased 139–139, nonmember_pairs_deceased 8960–8960, patients_censored 909–909, nonmember_pairs_censored 58112–58112.
 <!-- /results -->
 
-Averages hide individuals. This is the share of patients flagged by at least half of the
-models, among those trained on them (`in`) and those that were not (`out`):
+DeepSurv, 300 genes:
 
-<!-- results:m2_lira_g100_c86 share_* -->
+<!-- results:m2_tcga_deepsurv_g300 *_k127_* -->
 | Metric | Mean ± SD | Seeds |
 |---|---|---|
-| `share_flagged_half_the_time_in_deceased` | 0.427 ± 0.091 | 10 |
-| `share_flagged_half_the_time_out_deceased` | 0.000 ± 0.000 | 10 |
-| `share_flagged_half_the_time_in_censored` | 0.034 ± 0.005 | 10 |
-| `share_flagged_half_the_time_out_censored` | 0.000 ± 0.000 | 10 |
+| `tpr_at_1pct_lira_risk_k127_deceased` | 0.677 ± 0.009 | 10 |
+| `tpr_at_0.1pct_lira_risk_k127_deceased` | 0.435 ± 0.029 | 10 |
+| `patient_standard_error_at_1pct_lira_risk_k127_deceased` | 0.035 ± 0.001 | 10 |
+| `tpr_at_1pct_lira_risk_k127_censored` | 0.079 ± 0.002 | 10 |
+| `tpr_at_0.1pct_lira_risk_k127_censored` | 0.032 ± 0.002 | 10 |
+| `patient_standard_error_at_1pct_lira_risk_k127_censored` | 0.008 ± 0.000 | 10 |
 
-Range over seeds: unconverged_fits 0–5, patients_deceased 45–64, nonmember_pairs_deceased 2816–4096, patients_censored 336–355, nonmember_pairs_censored 21504–22784.
+Range over seeds: unconverged_fits 0–0, patients_deceased 139–139, nonmember_pairs_deceased 8960–8960, patients_censored 909–909, nonmember_pairs_censored 58112–58112.
 <!-- /results -->
+
+There is only one real cohort, so the seeds share their patients and **the ± understates the
+uncertainty**. The `patient_standard_error` rows give the one that comes from having few
+patients. Neither says how another hospital's model would behave.
 
 ## Ethics
 
@@ -90,6 +94,11 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
 ```
+
+DeepSurv also needs PyTorch: `pip install -e ".[deep]"`. On Linux this pulls large CUDA
+packages by default. For a CPU, run
+`pip install torch --index-url https://download.pytorch.org/whl/cpu` first. For an AMD GPU,
+install the ROCm build first.
 
 Audit a Cox model trained on part of a synthetic cohort (about ten seconds):
 
@@ -135,7 +144,7 @@ per-seed values are in [`results/`](results/m0_coxph_synthetic.json); without `-
 
 - [x] **M0** Synthetic cohort, reference Cox model, c-index over several seeds
 - [x] **M1** Per-patient threshold attack on Cox models, TPR at low FPR
-- [ ] **M2** LiRA with shadow models (done), open-access TCGA-BRCA loader (done), DeepSurv
+- [x] **M2** LiRA with shadow models, DeepSurv, open-access TCGA-BRCA
 - [ ] **M3** Risk by subgroup and by censoring status
 - [ ] **M4** Privacy/utility curve with differentially private training
 - [ ] **M5** Federated setting
